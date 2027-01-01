@@ -1,0 +1,8 @@
+{
+  // Cloudflare Worker that serves the game as static files. Pushes to main deploy it.
+  "name": "abyssal-fungal-garden",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./sporeflight/public" },
+  // needed by `wrangler preview`, which Cloudflare runs for every branch other than main
+  "previews": {}
+}

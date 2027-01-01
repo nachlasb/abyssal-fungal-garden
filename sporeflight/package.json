@@ -1,0 +1,14 @@
+{
+  "name": "sporeflight",
+  "private": true,
+  "description": "Fly a spore-sized ship through the world of fungi: a fork of Abyssal Garden's WebGPU engine",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:readable": "node build.mjs --readable",
+    "build:dev": "node build.mjs --dev"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
