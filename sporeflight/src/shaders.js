@@ -188,7 +188,7 @@ const WK = array<vec3f, 10>(vec3f(1., 2., 1.), vec3f(-2., 1., .9), vec3f(3., 1.,
 
 // ---------------------------------------------------------------- shared scene code
 const S_G = /*wgsl*/`
-struct G { vp: mat4x4f, sm: mat4x4f, cam: vec4f, right: vec4f, up: vec4f, fwd: vec4f, sun: vec4f, res: vec4f, mis: vec4f, lamp: vec4f };
+struct G { vp: mat4x4f, sm: mat4x4f, cam: vec4f, right: vec4f, up: vec4f, fwd: vec4f, sun: vec4f, res: vec4f, mis: vec4f, lamp: vec4f, grow: vec4f, cargo: vec4f };
 ${[`
 const SIG = vec3f(.0036, .0033, .0042); const FOGC = vec3f(.17, .20, .085); const FPH = 2.4;
 const SUNC = vec3f(5., 3.9, 2.3); const AMBU = vec3f(.17, .24, .24); const AMBD = vec3f(.10, .085, .035);
@@ -340,6 +340,12 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
     alb = mix(alb, vec3f(.30, .17, .06) * (.5 + .7 * C.h), ss(.56, .68, C.c * .6 + B.h * .45) * .7);
     if (mat == 0) { alb = mix(alb, vec3f(.055, .10, .018) * (.4 + 1.2 * C.h), ss(.2, .7, gm.r) * .9); } else { alb = mix(vec3f(.10, .07, .05), vec3f(.26, .21, .16), B.h) * (.6 + .6 * C.h); }
     bump = 1.8; gloss = .12;
+    if (mat == 0) { // new mycelium: white threads fanning out from the sown spores
+      let to = i.wp.xz - g.grow.xy; let gd = length(to) + (A.c - .5) * 9.; let m = ss(g.grow.z, g.grow.z - 5., gd) * step(.01, g.grow.z);
+      let fan = textureSampleLevel(tD, sR, vec2f(atan2(to.y, to.x) * .8, length(to) * .018), 0.).b;
+      let v = pow(sat(1. - abs(B.c * 2. - 1. + (C.h - .5) * .8)), 5.) + pow(sat(1. - abs(fan * 2. - 1.)), 5.) * .8;
+      alb = mix(alb, vec3f(.92, .88, .78) * (.55 + .6 * C.h), sat(v * 1.1) * m); emi = vec3f(1., .85, .6) * sat(v) * ss(4., 0., abs(gd - g.grow.z + 4.)) * .25 * g.grow.w;
+    }
   } else if (SC == 1 && mat == 0) { // hymenium: a palisade of rounded cell tips
     let p = i.wp.zy / 2.05; let ip = floor(p); let f = p - ip; var d = vec2f(9.); var o = vec2f(0.); var id = 0.;
     for (var x = -1; x <= 1; x++) { for (var y = -1; y <= 1; y++) { let c = vec2f(f32(x), f32(y)); let r = c + .5 + .33 * (vec2f(hs2(ip + c), hs2(ip + c + 7.7)) * 2. - 1.) - f; let l = dot(r, r); if (l < d.x) { d.y = d.x; d.x = l; o = r; id = hs2(ip + c + 3.1); } else if (l < d.y) { d.y = l; } } }
@@ -370,7 +376,7 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
   } else if (mat == 11) { alb = vec3f(.90, .83, .66) * (.28 + .72 * i.ao); thr = vec3f(.95, .70, .36) * (.35 + .65 * i.ao); sss = .2; bump = .1; vao = .25 + .75 * i.ao; gloss = .05;
   } else if (mat == 12) { alb = mix(vec3f(.74, .66, .50), vec3f(.92, .88, .76), fib.b) * (.72 + .4 * B.h); alb = mix(alb, vec3f(.38, .26, .13), ss(.10, .0, i.ao + (B.c - .5) * .15) * .75); sss = .35; bump = .55; grain = vec3f(-sin(an), 0., cos(an)) * (fib.r - .5) * .9;
   } else if (mat == 13) { // amethyst deceiver: violet throughout
-    alb = mix(vec3f(.11, .028, .20), vec3f(.33, .13, .46), fib.b * .7 + C.h * .5) * (.45 + .6 * abs(i.ao)) * sp; thr = vec3f(.34, .07, .50) * .55; sss = .1; bump = .5; gloss = .15;
+    alb = mix(vec3f(.10, .035, .15), vec3f(.33, .17, .40), fib.b * .7 + C.h * .5) * (.45 + .6 * abs(i.ao)) * sp; thr = vec3f(.34, .11, .46) * .32; sss = .1; bump = .5; gloss = .15;
   } else if (mat == 14) { alb = mix(vec3f(.85, .40, .03), vec3f(.95, .58, .09), B.c) * (.6 + .5 * i.ao); alb *= .55 + .6 * ss(.3, .7, hgt); thr = vec3f(.95, .40, .03) * .3; sss = .12; bump = .6; gloss = .15;
   } else if (mat == 15) { // birch leaf: straight side veins running to the teeth
     let h = hs(sd * 53.); let vq = abs(fract((lp.x - abs(lp.z) * .75) * .62) - .5) * 2.;
@@ -397,13 +403,18 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
     let r = length(lp.xz) / 9.; alb = vec3f(.50, .40, .24); emi = GLOW * (.05 + .95 * i.ao * i.ao * i.ao) * mix(2.3, 1., sat(r)) * (.85 + .3 * hs(sd * 31.)); bump = .2;
   } else if (mat == 32) { alb = mix(vec3f(.030, .016, .011), vec3f(.13, .055, .028), ss(.6, 1., i.ao)) * (.7 + .6 * C.h); gloss = .8; bump = .5;
   } else if (mat == 33) { alb = mix(vec3f(.30, .28, .34), vec3f(.62, .58, .62), i.ao) * (.7 + .5 * C.h); gloss = .75; sss = .3; bump = .3; if (i.ao < -.5) { alb = vec3f(.01); gloss = 1.; }
-  } else if (mat == 40) { // hull: pale enamel plates over a spore-shaped body, amber band
-    let t = i.ao; let row = abs(fract(t * 9.) - .5) * 2.; let col = abs(fract(an / TAU * 10. + floor(t * 9.) * .5) - .5) * 2.;
-    alb = vec3f(.80, .76, .66) * (.92 + .12 * B.c); let bnd = step(.22, t) * step(t, .30); alb = mix(alb, vec3f(.85, .30, .035), bnd);
-    alb = mix(alb, alb * .34, max(ss(.93, .97, row), ss(.965, .985, col)) * step(.06, t) * step(t, .96) * (1. - bnd)); gloss = .8; bump = .03;
+  } else if (mat == 19) { // red slug: wet, furrowed skin, smooth mantle
+    let fu = ss(.35, .6, C.h * .6 + F.h * .5); alb = mix(vec3f(.20, .050, .016), vec3f(.52, .17, .05), fu * .8 + .2 * B.c); alb = mix(alb, vec3f(.42, .13, .04), ss(.60, .64, i.ao) * ss(.9, .86, i.ao)); if (i.ao < -.5) { alb = vec3f(.02); }
+    gloss = .95; bump = .9; sss = .25;
+  } else if (mat == 23) { // root: brown, its blunt tips pale; sheathed in white once the fungus has reached them
+    let m = ss(0., 6., g.grow.z); alb = mix(vec3f(.23, .12, .06), vec3f(.58, .42, .26), i.ao) * (.7 + .5 * C.h); alb = mix(alb, vec3f(.90, .84, .70), m * (.35 + .65 * i.ao)); sss = .3; bump = .5;
   } else if (mat == 41) { alb = vec3f(.20, .13, .075); gloss = 1.; bump = .03;
   } else if (mat == 42) { let nv = sat(dot(n0, V)); alb = vec3f(.02, .07, .08); gloss = 1.; bump = 0.; emi = vec3f(.05, .42, .46) * (.35 + .9 * pow(1. - nv, 1.5)) + vec3f(1., .6, .25) * .5 * pow(nv, 6.);
-  } else if (mat == 43) { let nv = sat(dot(n0, V)); alb = vec3f(.5); emi = mix(vec3f(1., .42, .10) * 1.2, vec3f(1., .82, .5) * 4., nv * nv) * (1. + .12 * sin(g.cam.w * 30.)); bump = 0.; }
+  } else if (mat == 43) { let nv = sat(dot(n0, V)); alb = vec3f(.5); emi = mix(vec3f(1., .36, .08) * .5, vec3f(1., .62, .28) * 1.1, nv * nv); bump = 0.;
+  } else if (mat == 44) { alb = mix(vec3f(.115, .066, .040), vec3f(.20, .125, .075), C.h) * (.8 + .3 * F.h); bump = .25; gloss = .3; alb *= 1. - .6 * ss(.0015, .0, abs(abs(lp.x) - .165)); emi = vec3f(1., .55, .22) * .018 * ss(.35, .0, i.ao);
+  } else if (mat == 45) { // vial: fills with spore powder
+    let f = select(g.cargo.x, g.cargo.y, sd > .5); let nv = sat(dot(n0, V)); let full = ss(.02, -.02, i.ao - .14 - .74 * f) * step(.02, f);
+    alb = mix(vec3f(.03, .035, .03), vec3f(.92, .86, .70) * (.75 + .35 * F.h), full); gloss = 1.; bump = .1 * full; emi = mix(vec3f(.20, .17, .12) * pow(1. - nv, 2.), vec3f(1., .78, .46) * (.22 + .5 * g.cargo.z), full); }
   let ship = mat >= 40;
   let N = normalize(qrot(i.q, normalize(on + (A.n * .85 + B.n * .65 + C.n * .45 * ss(60., 12., dist) + F.n * .5 * fk) * bump + grain)));
   let v1 = vol(i.wp + n0 * 1.5); let v2 = vol(i.wp + n0 * 4.5);
@@ -566,6 +577,27 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   c += SUNC * pow(sat(dot(n, normalize(V + L))), 40.) * .7 + vec3f(1., .7, .6) * pow(1. - ndv, 3.) * .5;
   return fin(fog(c, i.wp, 0.));
 }
+@vertex fn vsGnat(i: VI) -> VO {
+  var o: VO;
+  let t = g.cam.w; let R = i.a.w; let ta = t * i.b.y + i.b.x;
+  let P = i.a.xyz + vec3f(R * cos(ta), 2.5 * sin(2. * ta + i.b.w), R * .75 * sin(ta));
+  let T = normalize(vec3f(-R * sin(ta), 5. * cos(2. * ta + i.b.w), R * .75 * cos(ta))) * sign(i.b.y);
+  let S = normalize(cross(vec3f(0., 1., 0.), T)); let Up = cross(T, S);
+  let w1 = i.n.w; let aw = abs(w1); let fl = .35 + .95 * sin(t * 62. + i.b.w * 9.);
+  var l = i.p; if (aw > .02) { let x = abs(l.x) - .05; l.x = sign(w1) * (.05 + x * cos(fl)); l.y += x * sin(fl); }
+  let w = P + (S * l.x + Up * l.y + T * l.z) * i.b.z;
+  o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = S * i.n.x + Up * i.n.y + T * i.n.z; o.op = i.p; o.sd = aw; o.lt = shadow1(w);
+  return o;
+}
+@fragment fn fsGnat(i: VO) -> @location(0) vec4f {
+  var n = normalize(i.n); let L = g.sun.xyz; let V = normalize(g.cam.xyz - i.wp); if (dot(n, V) < 0.) { n = -n; }
+  let wing = step(.02, i.sd) * step(.19, i.op.y) * step(i.op.y, .21);
+  if (wing > .5 && ign(i.cp.xy) > .42) { discard; }
+  let alb = mix(mix(vec3f(.10, .065, .035), vec3f(.28, .17, .08), ss(-.1, .15, i.op.y)), vec3f(.55, .5, .42), wing);
+  let E = SUNC * i.lt;
+  let c = alb * (E * (.2 + .8 * abs(dot(n, L))) + amb(i.wp, n, 1., 0.)) + E * pow(sat(dot(n, normalize(V + L))), 30.) * .5 + AMBU * pow(1. - sat(dot(n, V)), 3.) * .4;
+  return fin(fog(c, i.wp, 0.));
+}
 `;
 
 // ---------------------------------------------------------------- water surface seen from below
@@ -608,6 +640,20 @@ fn quad(i: u32) -> vec2f { return vec2f(f32(i & 1u), f32(i >> 1u)) * 2. - 1.; }
   let z = zone(i.wp);
   let c = (SUNC * i.pr.y * .7 + amb(i.wp, vec3f(0., 1., 0.), 1., z) * .8) * select(1., .5, SC == 1);
   return vec4f(min(max(c * m * m * i.pr.x * exp(-SIG.g * i.pr.w), vec3f(0.)), vec3f(8.)), 0.);
+}
+// Spores leaving a cap. One spore is far too small to see at this scale, so each dot stands for a wisp of them.
+@vertex fn vsFall(@builtin(vertex_index) vi: u32, @location(0) a: vec4f, @location(1) b: vec4f) -> VO {
+  var o: VO; let q = quad(vi); let t = g.cam.w;
+  let life = fract(t * (.045 + .03 * b.w) + b.z); let an = b.x * TAU; let r = a.w * (.22 + .72 * sqrt(b.y));
+  let drift = life * life * 9.;
+  var p = a.xyz + vec3f(cos(an) * r + drift * .8, .5 - life * 34., sin(an) * r + drift * .5);
+  p += (.3 + 1.6 * life) * vec3f(sin(t * .5 + b.x * 40. + life * 7.), .3 * sin(t * .7 + b.y * 30.), cos(t * .43 + b.z * 50. + life * 6.));
+  let puff = step(.86, b.w); let d = distance(p, g.cam.xyz);
+  let sz = max(mix(.045 + .05 * b.w, 2.2, puff), d * .0016);
+  let w = p + (g.right.xyz * q.x + g.up.xyz * q.y) * sz;
+  o.cp = g.vp * vec4f(w, 1.); o.uv = q; o.wp = p;
+  o.pr = vec4f(mix(.75, .016, puff) * ss(0., .06, life) * ss(1., .6, life) * ss(.8, mix(2., 6., puff), d) * ss(150., 90., d), shadow1(p), 0., d);
+  return o;
 }
 `;
 
@@ -691,15 +737,15 @@ fn sat3(x: vec3f) -> vec3f { return clamp(x, vec3f(0.), vec3f(1.)); }
     acc += r.rgb * w; ws += w;
   }
   var c = textureLoad(tS, px, 0).rgb;
-  // a macro lens: sharp at the ship's distance, soft in front of and behind it
-  if (!LOW) {
+  // a macro lens: sharp where the pilot looks, soft in front of and behind it; the cockpit itself stays sharp
+  if (!LOW && zf >= 1.1) {
     let A = ${SET.coc} * g.res.y; let fz = g.mis.w; let c0 = min(abs(zf - fz) / zf, 1.3) * A;
     var sm = c; var w = 1.; let j0 = ign(fc.xy) * 6.283;
     for (var k = 1; k <= 40; k++) {
       let r = sqrt(f32(k) / 40.) * A * 1.3; let a = f32(k) * 2.39996 + j0;
       let q = clamp(px + vec2i(round(vec2f(cos(a), sin(a)) * r)), vec2i(0), vec2i(g.res.xy) - 1);
       let z = g.fwd.w / max(textureLoad(tDp, q, 0), 1e-6);
-      var cs = min(abs(z - fz) / z, 1.3) * A; if (z > zf) { cs = min(cs, c0 * 1.5); }
+      var cs = select(min(abs(z - fz) / z, 1.3) * A, 0., z < 1.1); if (z > zf) { cs = min(cs, c0 * 1.5); }
       let m = ss(r - 1., r + .5, cs); sm += min(textureLoad(tS, q, 0).rgb, vec3f(1.5)) * m; w += m;
     }
     c = sm / w;

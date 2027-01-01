@@ -2,15 +2,17 @@
 // the three settings: biology, layout and meshes (load-time only)
 // ============================================================================
 // um: real size of one world unit in micrometres. Every organism below is built to that scale.
-// ship: position, yaw, pitch of the opening view. y is relative to the ground where ground is 1.
+// start: ship position, yaw, pitch. lim: lowest and highest flight level, distance from the centre
 const SET = [
   { um: 4000, name: 'The Forest Floor', sub: 'Birch and pine wood, October, mid-afternoon', sun: [-0.42, 0.72, -0.62], expo: 0.74, rays: 0.16,
-    start: [-8, -30, 32, 0.24, 0.13], cam: [9.5, 2.1, 1.4], shipRot: [0.42, 0.1, -0.35], speed: [13, 40], coc: 0.0055, lamp: 0.5, lim: [-50, 2, 150] },
+    start: [-8, -31, 47, 0.3, 0.1], speed: [12, 34], coc: 0.0055, lamp: 0.5, lim: [-56, 16, 128] },
   { um: 4, name: 'Between the Gills', sub: 'Under the cap of a deer mushroom, Pluteus cervinus', sun: [0.1, 0.8, -0.58], expo: 0.78, rays: 0.1,
-    start: [-8, 4, 44, -0.05, -0.08], cam: [9.5, 2.4, 1.2], shipRot: [0.35, 0.05, -0.3], speed: [9, 28], coc: 0.005, lamp: 0.55, lim: [-62, 62, 150] },
+    start: [-8, 4, 44, -0.05, -0.08], speed: [9, 28], coc: 0.005, lamp: 0.55, lim: [-62, 62, 150] },
   { um: 1000, name: 'The Foxfire Log', sub: 'Inside a fallen oak, eastern North America, moonlit night', sun: [0.2, 1, -0.3], expo: 1.15, rays: .5,
-    start: [-3, -24.5, 46, -0.14, -0.09], cam: [9.5, 2.3, -1.3], shipRot: [-0.4, 0.06, 0.3], speed: [10, 32], coc: 0.0032, lamp: 7, lim: [-50, -2, 150] },
+    start: [-3, -24.5, 46, -0.14, -0.09], speed: [10, 32], coc: 0.0032, lamp: 7, lim: [-50, -2, 150] },
 ][SC];
+
+const SOW = [-40, -34], SLUG = [22, -47, 0.5];
 
 // ---------------------------------------------------------------- terrain mesh from the density grid
 function buildTerrain(D) {
@@ -76,10 +78,12 @@ function makeWorld(D, T) {
   };
   const pickV = () => ((rnd() * T.nv) | 0) * 3;
   const spin = (a = rnd() * TAU) => qAxis(0, 1, 0, a);
-  const tags = []; // labels for the overlay: name, size, x, y, z
   const moss = (x, z) => (SC ? 0 : sstep(0.47, 0.58, fbm(x * 0.028 + 3, 7, z * 0.028, 3)));
-  let gmA = null;
-  ({ gy, kind, put, leaf });
+  let gmA = null, sprout = null;
+  // solid organisms, for flying into: f(x, y, z) in mesh space is the depth inside (> 0) or minus the distance outside
+  const bodies = [], spots = []; // spots: things to identify: species, x, y, z, radius
+  const body = (x, y, z, s, q, r, f) => { const o = { x, y, z, s, q: [-q[0], -q[1], -q[2], q[3]], r: r * s, f }; bodies.push(o); return o; };
+  const agarics = [];
 
   if (SC === 0) {
     // ------------------------------------------------------------ 1 unit = 4 mm
@@ -88,39 +92,49 @@ function makeWorld(D, T) {
       shroom({ seed: 1, H: 37, R: 19, cap: (r) => 7.5 * (1 - pow(r, 2.3)), flesh: (r) => 1.5 * (1 - r * 0.8), gill: (r) => 2.7 * pow(sin(PI * clamp(r * 0.93, 0, 1)), 0.6), ng: 150, r0: 0.17, stipe: (t) => 2.5 - 0.7 * t + 2.3 * exp(-pow((t - 0.05) / 0.09, 2)) + 0.32 * exp(-pow(t / 0.17, 2)) * sin(t * 130), bend: [3, 1.5], tilt: 0.1, ring: 0.74, warts: 120 }),
       shroom({ seed: 2, H: 27, R: 14, cap: (r) => 9 * (1 - pow(r, 2.1)), flesh: (r) => 1.6 * (1 - r * 0.8), gill: (r) => 2.2 * pow(sin(PI * clamp(r * 0.93, 0, 1)), 0.6), ng: 120, r0: 0.2, stipe: (t) => 2.3 - 0.5 * t + 2.3 * exp(-pow((t - 0.05) / 0.1, 2)) + 0.3 * exp(-pow(t / 0.17, 2)) * sin(t * 100), bend: [-3, 2], tilt: 0.14, ring: 0.7, warts: 130 }),
       shroom({ seed: 3, H: 12, R: 7.5, cap: (r) => 9.5 * (1 - pow(r, 2.6)), flesh: () => 1, gill: (r) => 0.6 * sin(PI * r), ng: 40, r0: 0.4, stipe: (t) => 4.6 - 1.4 * t + 0.4 * sin(t * 42) * (1 - t), bend: [0.4, 0], tilt: 0.02, warts: 150 }),
-    ].map((m) => [kind(m.cap, 10, 42), kind(m.gills, 11, 42), kind(m.stipe, 12, 42), kind(m.warts, 12, 42)]);
+    ].map((m) => Object.assign([kind(m.cap, 10, 42), kind(m.gills, 11, 42), kind(m.stipe, 12, 42), kind(m.warts, 12, 42)], { m }));
+    sprout = AM[2]; // the young one that grows at the end
+    // kept clear of moss and litter, so that the new mycelium shows
+    const bare = (x, z) => hypot(x - SOW[0], z - SOW[1]) < 20 || hypot(x - SLUG[0], z - SLUG[1]) < 15;
     // Laccaria amethystina: cap 2.5-4 cm, slender stipe 6-8 cm, thick, widely spaced gills
     const LA = [0, 1].map((v) => shroom({ seed: 7 + v, H: 17 + v * 4, R: 4.4 + v, cap: (r) => 1.9 * (1 - pow(r, 2.2)) - 0.9 * exp(-pow(r / 0.3, 2)) * v, flesh: () => 0.25, gill: (r) => 1.25 * pow(sin(PI * clamp(r * 0.9 + 0.08, 0, 1)), 0.6), ng: 30, r0: 0.13, stipe: (t) => 0.72 - 0.14 * t, bend: [2.2 - 4 * v, 1.2], tilt: 0.16, wave: 0.3 }))
-      .map((m) => [kind(m.cap, 13, 25), kind(m.gills, 13, 25), kind(m.stipe, 13, 25)]);
+      .map((m) => [kind(m.cap, 13, 25), kind(m.gills, 13, 25), kind(m.stipe, 13, 25)].concat([m]));
     // Cantharellus cibarius: one funnel, blunt ridges running down it instead of gills
     const CH = kind(meshChanterelle(), 14, 16);
-    const am = (v, x, z, sc, a) => { const y = gy(x, z) - 1; put(AM[v], x, y, z, sc, spin(a)); const H = [44, 35, 20][v] * sc, R = [19, 14, 7.5][v] * sc; blob(absorb, x, y + H * 0.84, z, R * 1.05, 4, 0.5); return [x, y + H, z]; };
+    const am = (v, x, z, sc, a, genet) => {
+      const y = gy(x, z) - 1, q = spin(a), m = AM[v].m; put(AM[v], x, y, z, sc, q); body(x, y, z, sc, q, 48, m.f);
+      const t = qRot(q, m.top), cx = x + t[0] * sc, cy = y + t[1] * sc, cz = z + t[2] * sc; spots.push([0, cx, cy + 3, cz, m.R * sc]);
+      if (v < 2) agarics.push({ x: cx, y: cy, z: cz, r: m.R * sc, ground: y, genet }); const H = [44, 35, 20][v] * sc, R = [19, 14, 7.5][v] * sc; blob(absorb, x, y + H * 0.84, z, R * 1.05, 4, 0.5); return [x, y + H, z]; };
     rseed(1);
-    const a0 = am(0, 13, -14, 1, 0.5); am(1, -17, -33, 1, 2.2); am(2, 33, 6, 1, 0); am(0, 52, -62, 1.05, 3); am(1, -52, -58, 1.15, 1); am(2, -6, -42, 0.9, 2); am(1, 84, -18, 1, 4); am(0, -88, -20, 0.9, 5); am(2, -36, 12, 0.85, 1);
-    for (const [x, z, n, r] of [[-25, 1, 7, 7], [34, -30, 6, 7], [2, -66, 8, 9], [-60, 18, 6, 8], [62, 26, 6, 8], [-82, -70, 7, 9]]) for (let i = 0; i < n; i++) { const X = x + rr(-r, r), Z = z + rr(-r, r), s = rr(0.55, 1.1); put(LA[i & 1], X, gy(X, Z) - 0.5, Z, s, qMul(spin(), qAxis(1, 0, 0, rr(-0.12, 0.12)))); }
-    for (const [x, z, n, r] of [[26, 24, 6, 6], [-44, -24, 5, 7], [70, -40, 6, 8], [10, -92, 6, 8]]) for (let i = 0; i < n; i++) { const X = x + rr(-r, r), Z = z + rr(-r, r); put(CH, X, gy(X, Z) - 0.6, Z, rr(0.7, 1.25), qMul(spin(), qAxis(1, 0, 0, rr(-0.25, 0.25)))); }
+    // genet: caps with the same number grow from one mycelium, so their spores come from the same parent
+    am(0, 13, -14, 1, 0.5, 1); am(1, -17, -33, 1, 2.2, 1); am(2, 33, 6, 1, 0, 1); am(0, 52, -62, 1.05, 3, 2); am(1, -66, -52, 1.1, 1, 3); am(2, -2, -44, 0.9, 2, 1); am(1, 84, -22, 1, 4, 2); am(0, -88, -4, 0.9, 5, 3); am(2, -36, 12, 0.85, 1, 3); am(1, 74, -74, 0.8, 1, 2);
+    for (const [x, z, n, r] of [[-25, 3, 7, 7], [34, -30, 6, 7], [2, -70, 8, 9], [-60, 18, 6, 8], [62, 26, 6, 8], [-82, -70, 7, 9]]) for (let i = 0; i < n; i++) { const X = x + rr(-r, r), Z = z + rr(-r, r), s = rr(0.55, 1.1); const q = qMul(spin(), qAxis(1, 0, 0, rr(-0.12, 0.12))), L = LA[i & 1], y = gy(X, Z) - 0.5; put(L.slice(0, 3), X, y, Z, s, q); body(X, y, Z, s, q, 26, L[3].f); spots.push([1, X, y + L[3].top[1] * s, Z, 5]); }
+    for (const [x, z, n, r] of [[26, 24, 6, 6], [-64, -14, 5, 7], [70, -40, 6, 8], [10, -92, 6, 8]]) for (let i = 0; i < n; i++) { const X = x + rr(-r, r), Z = z + rr(-r, r); const s = rr(0.7, 1.25), q = qMul(spin(), qAxis(1, 0, 0, rr(-0.25, 0.25))), y = gy(X, Z) - 0.6; put(CH, X, y, Z, s, q); body(X, y, Z, s, q, 15, CHF); spots.push([2, X, y + 9 * s, Z, 6]); }
     // birch trunks, 18-26 cm across
     const BT = kind(meshTrunk(), 17, 300);
-    for (const [x, z, s] of [[-74, -104, 1], [92, -128, 0.9], [-138, -30, 1.05], [134, 20, 0.9], [-4, -176, 0.62], [30, 140, 1], [-100, 90, 0.9], [168, -90, 1]]) put(BT, x, -52, z, s, qMul(spin(), qAxis(1, 0, 0, rr(-0.04, 0.04))));
+    for (const [x, z, s] of [[-74, -104, 1], [92, -128, 0.9], [-138, -30, 1.05], [134, 20, 0.9], [-4, -176, 0.62], [30, 140, 1], [-100, 90, 0.9], [168, -90, 1]]) { const q = qMul(spin(), qAxis(1, 0, 0, rr(-0.04, 0.04))); put(BT, x, -52, z, s, q); body(x, -52, z, s, q, 400, (X, Y, Z) => 25 * (1 + 0.45 * exp(-max(Y, 0) / 11)) * (1 - Y * 0.0006) - hypot(X, Z)); spots.push([4, x, 1e9, z, 24 * s]); }
     // fallen birch leaves (4-6 cm) and Scots pine needles, which drop in pairs (5-6 cm)
     const BL = [0, 1, 2].map((v) => kind(meshBirchLeaf(v), 15, 9, { far: 190 })), PN = kind(meshNeedles(), 16, 9, { far: 90, shadow: false }), TW = kind(meshTwig(), 1, 18, { far: 160 });
     rseed(3);
     const lie = (x, z, lift, tilt) => { const y = gy(x, z), n = grad(x, y, z); return [y + lift, qMul(qFromY(n[0], n[1], n[2]), qMul(spin(), qAxis(rr(-1, 1), 0, rr(-1, 1), rr(-tilt, tilt))))]; };
-    for (let i = 0; i < 4200; i++) { const a = rnd() * TAU, r = sqrt(rnd()) * 170, x = cos(a) * r, z = sin(a) * r; if (rnd() < moss(x, z) * 0.82) continue; const [y, q] = lie(x, z, rr(0.3, 1.3), 0.5); put(BL[i % 3], x, y, z, rr(0.75, 1.2), q); }
-    for (let i = 0; i < 16000 / THIN; i++) { const a = rnd() * TAU, r = sqrt(rnd()) * 120, x = cos(a) * r, z = sin(a) * r; if (rnd() < moss(x, z) * 0.9) continue; const [y, q] = lie(x, z, rr(0.2, 1.1), 0.25); put(PN, x, y, z, rr(0.8, 1.1), q); }
+    for (let i = 0; i < 4200; i++) { const a = rnd() * TAU, r = sqrt(rnd()) * 170, x = cos(a) * r, z = sin(a) * r; if (rnd() < moss(x, z) * 0.82 || bare(x, z)) continue; const [y, q] = lie(x, z, rr(0.3, 1.3), 0.5); put(BL[i % 3], x, y, z, rr(0.75, 1.2), q); }
+    for (let i = 0; i < 16000 / THIN; i++) { const a = rnd() * TAU, r = sqrt(rnd()) * 120, x = cos(a) * r, z = sin(a) * r; if (rnd() < moss(x, z) * 0.9 || bare(x, z)) continue; const [y, q] = lie(x, z, rr(0.2, 1.1), 0.25); put(PN, x, y, z, rr(0.8, 1.1), q); if (i % 24 === 0) spots.push([5, x, y, z, 5]); }
     for (let i = 0; i < 130; i++) { const a = rnd() * TAU, r = sqrt(rnd()) * 150, x = cos(a) * r, z = sin(a) * r; const [y, q] = lie(x, z, 0.6, 0.15); put(TW, x, y, z, rr(0.5, 1.1), q); }
     // Polytrichum moss: unbranched shoots 3-6 cm, narrow spreading leaves, wiry red setae with a capsule
     const CP = kind(meshLathe([[0, -0.9, 1], [0.3, -0.85, 1], [0.34, -0.6, 1], [0.5, -0.45, 1], [0.55, 0.3, 1], [0.42, 0.8, 1], [0.2, 1, 1], [0, 1.5, 1]], 8, 0, 4), 18, 2, { far: 110 });
     rseed(4);
     for (let i = 0; i < 30000; i++) {
-      const a = rnd() * TAU, r = sqrt(rnd()) * 150, x = cos(a) * r, z = sin(a) * r, m = moss(x, z); if (rnd() > m) continue;
+      const a = rnd() * TAU, r = sqrt(rnd()) * 150, x = cos(a) * r, z = sin(a) * r, m = moss(x, z); if (rnd() > m || bare(x, z)) continue; if (i % 40 === 0) spots.push([3, x, gy(x, z) + 8, z, 7]);
       const near = r < 75, y = gy(x, z) - 0.3, h = rr(5, 12) * (0.5 + 0.5 * m), la = rnd() * TAU, ln = rr(0, 0.2), n = h * (near ? 6.5 : 3) | 0, s1 = rnd();
       leaf(big, x, y, z, h, la, ln, 0.22, 0, 1, s1, 0.2, 0.35);
       for (let j = 0; j < n; j++) { const t = 0.12 + 0.88 * j / n, hh = t * h * 0.97; leaf(big, x + cos(la) * sin(ln) * hh, y + cos(ln) * hh, z + sin(la) * sin(ln) * hh, rr(1.4, 2.2) * (1 - 0.35 * t), j * 2.39996 + s1 * 6, mix(1.25, 0.25, t * t * t), near ? 0.24 : 0.42, hh, 0, rnd(), t, rr(0.25, 0.5)); }
       if (rnd() < 0.085) { const H = h + rr(7, 13); leaf(big, x, y + h * 0.8, z, H - h * 0.8, la, 0.06, 0.3, 0, 1, rnd(), 0.9, 0.34); put(CP, x + cos(la) * 0.06 * H * 0.5, y + H, z + sin(la) * 0.06 * H * 0.5, 0.5, qMul(spin(), qAxis(1, 0, 0, rr(0.4, 1)))); }
     }
-    for (let i = 0; i < 170000; i++) { const a = rnd() * TAU, r = sqrt(rnd()) * 130, x = cos(a) * r, z = sin(a) * r; if (rnd() > moss(x, z) * 1.1 + 0.03) continue; const y = gy(x, z) - 0.1; for (let j = 0; j < 3; j++) leaf(small, x, y, z, rr(0.5, 1.5), rnd() * TAU, rr(0.1, 1), rr(0.16, 0.3), 0, 0, rnd(), rnd(), rr(0.3, 0.7)); }
-    tags.push(['Fly agaric', 'Amanita muscaria · cap 15 cm', a0[0] + 1, a0[1] - 9, a0[2] + 13], ['Amethyst deceiver', 'Laccaria amethystina · cap 3 cm', -25, gy(-25, 1) + 16, 1]);
+    for (let i = 0; i < 170000; i++) { const a = rnd() * TAU, r = sqrt(rnd()) * 130, x = cos(a) * r, z = sin(a) * r; if (rnd() > moss(x, z) * 1.1 + 0.03 || bare(x, z)) continue; const y = gy(x, z) - 0.1; for (let j = 0; j < 3; j++) leaf(small, x, y, z, rr(0.5, 1.5), rnd() * TAU, rr(0.1, 1), rr(0.16, 0.3), 0, 0, rnd(), rnd(), rr(0.3, 0.7)); }
+    // a red slug (8 cm) on its way to the amethyst deceivers
+    { const m = meshSlug(SLUG[0], SLUG[1], SLUG[2], gy); put(kind(m, 19, 1000), 0, 0, 0, 1, [0, 0, 0, 1], 0.3); for (const c of m.spine) body(c[0], c[1], c[2], 1, [0, 0, 0, 1], 5, (x, y, z) => 2.1 - hypot(x, y, z)); spots.push([7, SLUG[0], gy(SLUG[0], SLUG[1]) + 2, SLUG[1], 9]); }
+    // birch root tips at the sowing place: short, blunt and branching
+    put(kind(meshRootTips(gy), 23, 1000), 0, 0, 0, 1, [0, 0, 0, 1], 0.5);
     gmA = (x, z) => [moss(x, z), 0, 0, fbm(x * 0.05, 3, z * 0.05, 3)];
   } else if (SC === 1) {
     // ------------------------------------------------------------ 1 unit = 4 µm
@@ -139,12 +153,11 @@ function makeWorld(D, T) {
       put(ripe ? [KB, KS] : u < 0.6 ? KE : KY, X, Y, Z, sc, q, s); put(ripe ? [KL, KLS] : KL, X, Y, Z, sc, q, s);
     }
     // pleurocystidia: thick-walled, 50-90 µm, crowned with 2-5 hooks
-    rseed(2); const spots = []; let hero = null, hd = 1e9;
-    const cyst = (k, sc) => { const x = T.wp[k], y = T.wp[k + 1], z = T.wp[k + 2]; if (spots.some((p) => hypot(p[0] - x, p[1] - y, p[2] - z) < 9)) return null; spots.push([x, y, z]); const n = out(k, 0.16); put(KC[spots.length % 3], x - n[0] * 2.5, y - n[1] * 2.5, z - n[2] * 2.5, sc, qMul(qFromY(...n), spin())); return [x + n[0] * 9, y + n[1] * 9, z + n[2] * 9]; };
-    for (let i = 0; i < 9000 && spots.length < 620; i++) { const k = pickV(); if (wall(k) && !(abs(T.wp[k + 2] - 46) < 13 && abs(T.wp[k + 1] - 6) < 12)) { const p = cyst(k, rr(0.72, 1.15)); if (p) { const d = hypot(p[0] + 12, p[1] - 8, p[2] - 30); if (d < hd) { hd = d; hero = p; } } } }
-    let bs = null, bd = 1e9; for (const o of kinds[KS].L) for (let i = 0; i < o.length; i += 12) { const d = hypot(o[i] - 11, o[i + 1] - 5, o[i + 2] - 30); if (d < bd) { bd = d; bs = [o[i] - 5, o[i + 1], o[i + 2]]; } }
-    if (hero) tags.push(['Cystidium', 'hooked, thick-walled cell · 75 µm', ...hero]);
-    if (bs) tags.push(['Basidium', 'four spores on four stalks · 25 µm', ...bs]);
+    rseed(2); const taken = [];
+    for (let i = 0; i < 9000 && taken.length < 620; i++) {
+      const k = pickV(), x = T.wp[k], y = T.wp[k + 1], z = T.wp[k + 2]; if (!wall(k) || (abs(z - 46) < 13 && abs(y - 6) < 12) || taken.some((p) => hypot(p[0] - x, p[1] - y, p[2] - z) < 9)) continue;
+      taken.push([x, y, z]); const n = out(k, 0.16); put(KC[taken.length % 3], x - n[0] * 2.5, y - n[1] * 2.5, z - n[2] * 2.5, rr(0.72, 1.15), qMul(qFromY(...n), spin()));
+    }
   } else {
     // ------------------------------------------------------------ 1 unit = 1 mm
     const PA = [0, 1, 2].map((v) => { const m = meshPanellus(v); return [kind(m.cap, 30, 15), kind(m.gills, 31, 15)]; });
@@ -189,7 +202,6 @@ function makeWorld(D, T) {
     for (const [x, z, a] of [[-17, 16, 0.6], [-13.5, 19, 2.9], [-20, 13, 4.4], [14, 12, 2.4], [-16, 2, 4], [20, 30, 5.2], [4, -14, 1], [-22, 34, 3], [8, -40, 2]]) { const y = floorY(x, -24, z), n = grad(x, y, z); put(ST, x, y, z, rr(0.9, 1.25), qMul(qFromY(n[0] * 0.6, n[1], n[2] * 0.6), spin(a))); }
     const near = (x, z) => { let b = caps[0], bd = 1e9; for (const c of caps) { const d = hypot(c[0] - x, c[2] - z); if (d < bd && c[3] > 8) { bd = d; b = c; } } return b; };
     const c1 = near(-40, 14), sy = floorY(-17, -24, 16);
-    tags.push(['Bitter oysterling', 'Panellus stipticus · luminous gills, cap ' + round(c1[3] * 1.9) + ' mm', c1[0] + c1[3] * 0.9, c1[1], c1[2]], ['Springtail', 'Collembola · 2.5 mm, grazing fungus', -17, sy + 1.4, 16]);
   }
 
   // --- pack leaves (36 bytes: 8 floats + 4 unorm8), sorted by culling cell
@@ -237,7 +249,7 @@ function makeWorld(D, T) {
   // drifting motes, and (between the gills) discharged spores falling straight down
   const snow = new Float32Array(9000 * 4); for (let i = 0; i < snow.length; i++) snow[i] = rnd();
   const fall = new Float32Array((SC === 1 ? 420 : 0) * 8); for (let i = 0; i < fall.length; i++) fall[i] = rnd();
-  return { kinds, big: pack(big), bigF: pack(big, 2, 1.5), small: pack(small), volD, gm, snow, fall, tags };
+  return { gy: gy(SOW[0], SOW[1]), bodies, spots, agarics, sprout, kinds, big: pack(big), bigF: pack(big, 2, 1.5), small: pack(small), volD, gm, snow, fall };
 }
 const fract = (x) => x - floor(x);
 
@@ -292,8 +304,17 @@ function shroom(o) {
       const c = qRot(qq, [0, s * 0.9, 0]), t = m.v(p[0] + c[0], p[1] + c[1], p[2] + c[2], 0.95); skin(m, rg); for (let j = 0; j < sides; j++) m.tri(rg[3][j], t, rg[3][(j + 1) % sides]);
     }
   }
+  const qi = [-q[0], -q[1], -q[2], q[3]], [tx0, ty0_, tz0] = top, [bx, bz] = o.bend, qx = qi[0], qy = qi[1], qz = qi[2], qw = qi[3];
+  out.R = R; out.top = top;
+  out.f = (x, y, z) => { // depth inside stipe or cap
+    const t = clamp(y / H, 0, 1.15), st = min(o.stipe(min(t, 1)) - hypot(x - bx * t * t, z - bz * t * t), H * 1.15 - y);
+    const px = x - tx0, py = y - ty0_, pz = z - tz0, ux = 2 * (qy * pz - qz * py), uy = 2 * (qz * px - qx * pz), uz = 2 * (qx * py - qy * px);
+    const lx = px + qw * ux + qy * uz - qz * uy, ly = py + qw * uy + qz * ux - qx * uz, lz = pz + qw * uz + qx * uy - qy * ux, rh = hypot(lx, lz) / R, r = min(rh, 1), c = cap(r);
+    return max(st, min(c - ly, ly - (c - flesh(r) - gill(r) * 0.9), (1.01 - rh) * R));
+  };
   return out;
 }
+const CHF = (x, y, z) => { const u = pow(clamp(y / 12, 0, 1), 1.11), r = hypot(x, z), e = 1.3 + 5.6 * pow(u, 2.6); return min(e - r, 12.35 - 3.4 * pow(1 - min(r / 6.95, 1), 1.6) - y); };
 function meshChanterelle() {
   rseed(330); const m = new Mesh(), SEG = 110, R = [], ph = rnd() * 6;
   const lob = (a, u) => 1 + u * u * (0.1 * sin(3 * a + ph) + 0.07 * sin(5 * a) + 0.04 * sin(9 * a));
@@ -368,27 +389,55 @@ function meshSpringtail() { // head towards +x, 2.5 units long
   }
   return m;
 }
-// The ship follows a basidiospore: an almond-shaped hull, the germ pore as cockpit, and at the stern the hilar
-// appendix, where a real spore gathers the water drop (Buller's drop) that catapults it. Nose +y, top +z.
-function meshShip() {
-  const hull = new Mesh(), trim = new Mesh(), glass = new Mesh(), lit = new Mesh(), R = [];
-  const rad = (t) => 0.62 * pow(sin(PI * clamp(pow(t, 0.88) * 0.97 + 0.015, 0, 1)), 0.72), Y = (t) => t * 2.7 - 1.25;
-  for (let k = 0; k <= 44; k++) { const t = k / 44, ring = []; for (let s = 0; s < 40; s++) { const a = s / 40 * TAU; ring.push(hull.v(cos(a) * rad(t) * 1.04, Y(t), sin(a) * rad(t) * (sin(a) < 0 ? 0.8 : 0.92), t)); } R.push(ring); }
-  skin(hull, R);
-  for (const [t, w] of [[0.16, 0.05], [0.34, 0.035], [0.66, 0.035]]) { const pts = []; for (let s = 0; s <= 40; s++) { const a = s / 40 * TAU; pts.push([cos(a) * rad(t) * 1.05, Y(t), sin(a) * rad(t) * (sin(a) < 0 ? 0.81 : 0.93)]); } trim.tube(pts, w, 6, false, () => 1); }
-  // cockpit
-  { const e = icosphere(3, (x, y, z) => [x * 0.33, 0.52 + y * 0.56, 0.36 + z * 0.33]); glass.p = e.p; glass.i = e.i; glass.aux = e.aux; }
-  { const pts = []; for (let s = 0; s <= 30; s++) { const a = s / 30 * TAU; pts.push([cos(a) * 0.35, 0.52 + sin(a) * 0.6, 0.42 - 0.09 * sin(a) ** 2 * (sin(a) > 0 ? 2.1 : 0.6)]); } trim.tube(pts, 0.035, 6, false, () => 1); }
-  // four sterigma-like outriggers with pods
-  for (let i = 0; i < 4; i++) {
-    const a = PI / 4 + i * PI / 2, c = cos(a), s = sin(a) * 0.75;
-    trim.tube([[c * 0.5, -0.35, s * 0.5], [c * 0.85, -0.55, s * 0.85], [c * 1.05, -0.95, s * 1.05], [c * 1.08, -1.25, s * 1.08]], (k) => 0.085 - 0.012 * k, 8, true, () => 1);
-    const add = (M, f) => { const e = icosphere(2, f), o = M.p.length / 3; for (let k = 0; k < e.p.length; k += 3) M.v(e.p[k], e.p[k + 1], e.p[k + 2], 0.5); for (const k of e.i) M.i.push(k + o); };
-    add(hull, (x, y, z) => [c * 1.08 + x * 0.13, -1.3 + y * 0.28, s * 1.08 + z * 0.13]); add(lit, (x, y, z) => [c * 1.08 + x * 0.075, -1.56 + y * 0.09, s * 1.08 + z * 0.075]);
+// Arion rufus, crawling along +x rotated by yaw, body following the ground
+function meshSlug(cx, cz, yaw, gy) {
+  rseed(410); const m = new Mesh(), R = [], c = cos(yaw), s = sin(yaw), W = (x, z) => [cx + x * c + z * s, cz - x * s + z * c]; m.spine = [];
+  const bend = (x) => 1.6 * sin(x * 0.16);
+  for (let k = 0; k <= 60; k++) {
+    const t = k / 60, x = t * 21 - 10.5, r = 2.35 * pow(sin(PI * clamp(pow(t, 0.72) * 0.94 + 0.03, 0, 1)), 0.55), [X0, Z0] = W(x, bend(x)), g = (gy(X0, Z0) + gy(...W(x - 2, bend(x - 2))) + gy(...W(x + 2, bend(x + 2)))) / 3 + 0.35, ring = [];
+    if (k % 6 === 3) m.spine.push([X0, g + 1.4, Z0]);
+    for (let a = 0; a < 28; a++) { const b = a / 28 * TAU, up = sin(b), keel = t < 0.45 && up > 0.97 ? 0.25 : 0, mant = sstep(0.60, 0.66, t) * sstep(0.93, 0.86, t) * (up > 0.1 ? 0.22 : 0), [X, Z] = W(x, bend(x) + cos(b) * r * 1.02 * (1 + mant * 0.4)); ring.push(m.v(X, g + (up > 0 ? up * r * 1.05 + keel + mant : up * 0.45), Z, t)); }
+    R.push(ring);
   }
-  // hilar appendix (offset to the belly) and the drop
-  trim.tube([[0, -1.05, -0.06], [0, -1.35, -0.14], [0, -1.55, -0.2]], (k) => [0.3, 0.2, 0.25][k], 14, false, () => 1);
-  const drop = icosphere(3, (x, y, z) => [x * 0.23, -1.68 + y * 0.25, -0.22 + z * 0.23]), o = lit.p.length / 3; for (let k = 0; k < drop.p.length; k += 3) lit.v(drop.p[k], drop.p[k + 1], drop.p[k + 2], 1); for (const k of drop.i) lit.i.push(k + o);
-  return [[hull, 40], [trim, 41], [glass, 42], [lit, 43]];
+  skin(m, R);
+  const top = (x, z, h) => { const [X, Z] = W(x, bend(x) + z); return [X, gy(X, Z) + h, Z]; };
+  for (const q of [-1, 1]) { m.tube([top(9, q * 0.7, 2), top(10.4, q * 1.2, 3.8), top(11.4, q * 1.6, 5)], (k) => 0.3 - 0.06 * k, 8, true, () => 0.99); m.tube([top(10, q * 0.7, 1.1), top(11.3, q * 0.9, 0.9)], () => 0.17, 6, true, () => 0.99); const e = icosphere(1), b = m.p.length / 3, p = top(11.45, q * 1.62, 5.1); for (let k = 0; k < e.p.length; k += 3) m.v(p[0] + e.p[k] * 0.27, p[1] + e.p[k + 1] * 0.27, p[2] + e.p[k + 2] * 0.27, -1); for (const k of e.i) m.i.push(k + b); }
+  return m;
+}
+function meshRootTips(gy) {
+  rseed(420); const m = new Mesh();
+  const br = (x, z, a, len, r, d) => { const pts = []; for (let k = 0; k <= 7; k++) { a += rr(-0.25, 0.25); x += cos(a) * len / 7; z += sin(a) * len / 7; pts.push([x, gy(x, z) + 0.25 + 0.5 * sin(k * 0.45), z]); if (d && k > 1 && rnd() < 0.75) br(x, z, a + (rnd() < 0.5 ? 1 : -1) * rr(0.7, 1.4), d > 1 ? len * 0.5 : rr(0.9, 1.7), d > 1 ? r * 0.6 : 0.2, d - 1); } m.tube(pts, (k) => d ? r * (1 - 0.06 * k) : r * (1 - 0.3 * pow(k / 7, 6)), 8, true, (k) => d ? 0 : k / 7); };
+  for (let i = 0; i < 7; i++) br(SOW[0] + rr(-1, 1), SOW[1] - 4 + rr(-1, 1), rr(0.1, 3), rr(7, 11), 0.34, 2);
+  return m;
+}
+// Fungus gnat (Mycetophilidae), 1 unit long: nose +z, span x. aux: wing vertices carry their side and distance from the body
+function meshGnat() {
+  const m = new Mesh(), blob = (x, y, z, a, b, c) => { const e = icosphere(2), o = m.p.length / 3; for (let k = 0; k < e.p.length; k += 3) m.v(x + e.p[k] * a, y + e.p[k + 1] * b, z + e.p[k + 2] * c, 0); for (const k of e.i) m.i.push(k + o); };
+  blob(0, 0.1, 0.18, 0.13, 0.16, 0.17); blob(0, -0.02, 0.37, 0.08, 0.08, 0.07); blob(0, -0.02, -0.2, 0.075, 0.085, 0.33);
+  for (const s of [-1, 1]) {
+    m.tube([[s * 0.03, 0.03, 0.42], [s * 0.1, 0.1, 0.6], [s * 0.2, 0.06, 0.74]], (k) => 0.014 - 0.004 * k, 4, true, () => 0);
+    for (const [z, l] of [[0.24, 0.3], [0.14, 0.05], [0.04, -0.3]]) m.tube([[s * 0.07, -0.02, z], [s * 0.3, 0.03, z + l * 0.5], [s * 0.36, -0.34, z + l], [s * 0.4, -0.55, z + l * 1.5]], (k) => 0.024 - 0.005 * k, 4, true, () => 0);
+    const R = []; for (let i = 0; i <= 12; i++) { const u = i / 12, w = 0.17 * pow(sin(PI * clamp(pow(u, 0.7) * 0.97 + 0.02, 0, 1)), 0.7), r = []; for (let j = 0; j <= 4; j++) r.push(m.v(s * (0.06 + u * 0.72), 0.2, 0.16 - u * 0.1 + (j / 2 - 1) * w, s * (0.05 + 0.95 * u))); R.push(r); } skin(m, R, false);
+  }
+  return m;
+}
+// Cockpit, seen from the pilot's seat: eye at the origin, +y ahead, +z up. A round window, like the germ pore of a
+// spore, over a dash with two glass vials for the spores on board.
+function meshCockpit() {
+  const dash = new Mesh(), trim = new Mesh(), lit = new Mesh(), va = new Mesh(), vb = new Mesh(), R = [];
+  const lip = (u) => [u * 0.92, 0.66 - 0.20 * u * u, -0.262 + 0.045 * u * u];
+  for (let i = 0; i <= 48; i++) { const u = i / 24 - 1, [x, y, z] = lip(u), r = []; for (let j = 0; j <= 14; j++) { const v = j / 14, a = v * 1.35; r.push(dash.v(x * (1 - 0.18 * v), y - 0.05 * sin(a) - 0.24 * v, z - 0.05 * (1 - cos(a)) * 2 - 0.13 * v * v, v)); } R.push(r); }
+  skin(dash, R, false);
+  const line = (n, f) => { const p = []; for (let i = 0; i <= n; i++) p.push(f(i / n * 2 - 1)); return p; };
+  trim.tube(line(48, (u) => { const p = lip(u); return [p[0], p[1] + 0.004, p[2] + 0.006]; }), 0.013, 8, false, () => 1);
+  // window frame: one hoop, mostly out of sight, showing at the sides and top corners
+  trim.tube(line(60, (u) => { const a = PI / 2 + u * 2.75; return [cos(a) * 0.70, 0.60 - 0.10 * sin(a), 0.06 + sin(a) * 0.43]; }), 0.021, 10, false, () => 1);
+  for (const s of [-1, 1]) {
+    const M = s < 0 ? va : vb, x = s * 0.088, prof = [[0.001, 0], [0.018, 0.004], [0.023, 0.018]]; for (let k = 1; k <= 12; k++) prof.push([0.023, 0.018 + k * 0.0065]); prof.push([0.016, 0.108], [0.001, 0.112]);
+    const v = meshLathe(prof.map(([r, h]) => [r, h, h / 0.112]), 18, 0), lean = 0.35; for (let k = 0; k < v.p.length; k += 3) M.v(x + v.p[k], 0.575 + v.p[k + 2] - v.p[k + 1] * lean, -0.315 + v.p[k + 1], v.aux[k / 3]); M.i = v.i;
+    for (const h of [0.006, 0.108]) trim.tube(line(16, (u) => [x + cos(u * PI) * 0.026, 0.575 + sin(u * PI) * 0.026 - h * lean, -0.315 + h]), 0.006, 6, false, () => 1);
+    for (let i = 0; i < 4; i++) { const e = icosphere(1), o = lit.p.length / 3, X = s * (0.2 + i * 0.045); for (let k = 0; k < e.p.length; k += 3) lit.v(X + e.p[k] * 0.0075, 0.588 - 0.1 * X * X + e.p[k + 1] * 0.0075, -0.292 + 0.05 * X * X + e.p[k + 2] * 0.0075, 1); for (const k of e.i) lit.i.push(k + o); }
+  }
+  return [[dash, 44, 0], [trim, 41, 0], [lit, 43, 0], [va, 45, 0], [vb, 45, 1]];
 }
 const meshSpore = () => icosphere(2, (x, y, z) => [x * 0.86, y * 0.62 * (1 + 0.1 * x), z * 0.62]);

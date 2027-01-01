@@ -48,8 +48,8 @@ const tDetail = tex(1024, 1024, 'rgba8unorm', TU.RENDER_ATTACHMENT | TU.TEXTURE_
 const tVol = tex(NX / 2, NY / 2, 'rgba8unorm', TU.TEXTURE_BINDING | TU.COPY_DST, { d: NZ / 2 });
 const tMap = tex(512, 512, 'rgba8unorm', TU.TEXTURE_BINDING | TU.COPY_DST);
 
-const UB = new Float32Array(64), UBS = new Float32Array(64);
-const ubo = device.createBuffer({ size: 256, usage: BU.UNIFORM | BU.COPY_DST }), uboS = device.createBuffer({ size: 256, usage: BU.UNIFORM | BU.COPY_DST });
+const UB = new Float32Array(72), UBS = new Float32Array(72);
+const ubo = device.createBuffer({ size: 288, usage: BU.UNIFORM | BU.COPY_DST }), uboS = device.createBuffer({ size: 288, usage: BU.UNIFORM | BU.COPY_DST });
 const WT = new Float32Array(4), uboW = device.createBuffer({ size: 16, usage: BU.UNIFORM | BU.COPY_DST });
 
 const VF = SS.VERTEX | SS.FRAGMENT;
@@ -102,9 +102,11 @@ const pLeaf = scenePipe(mLeaf, 'vs', 'fs', [ibLeaf], { strip: true, constants: {
 const pLeaf5 = scenePipe(mLeaf, 'vs', 'fs', [ibLeaf], { strip: true, constants: { ROWS: 5 } });
 const pLeafS = scenePipe(mLeaf, 'vs', 'fs', [ibLeaf], { strip: true, constants: { ROWS: 3, FAR: 70 } });
 const pLeafF = scenePipe(mLeaf, 'vs', 'fs', [ibLeaf], { strip: true, constants: { ROWS: 3 } });
+const pGnat = scenePipe(mAnim, 'vsGnat', 'fsGnat', [vbSolid, ibAnim]);
 const pFish = scenePipe(mAnim, 'vsFish', 'fsFish', [vbSolid, ibAnim]);
 const pBack = scenePipe(mSurf, 'vsB', 'fsB', [], { strip: true });
 const ADD = { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } };
+const pFall = scenePipe(mSpr, 'vsFall', 'fsSnow', [ibBub], { strip: true, blend: { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } } });
 const pSnow = scenePipe(mSpr, 'vsSnow', 'fsSnow', [ibSnow], { strip: true, blend: ADD });
 const pSolidSh = shadowPipe(mSolid, 'vs', [vbSolid, ibSolid]), pTerrSh = shadowPipe(mSolid, 'vs', [vbSolid, ibSolid], { cull: 'front' });
 const pLeafSh = shadowPipe(mLeaf, 'vs', [ibLeaf], { strip: true, constants: { ROWS: 3 } });
@@ -182,10 +184,10 @@ const T = buildTerrain(D);
 
 // per-frame float state lives in one preallocated array, so the frame loop allocates no heap numbers
 const F = new Float64Array(32), P6 = new Float64Array(6);
-const CX = 0, CY = 1, CZ = 2, YAW = 3, PIT = 4, FX = 5, FY = 6, FZ = 7, RX = 8, RZ = 9, UX = 10, UY = 11, UZ = 12, VX = 13, VY = 14, VZ = 15, TIME = 16, FLT = 17, LAST = 18, GPU = 19, HUDT = 20, SPL = 21, MX = 22, MY = 23, MZ = 24, SX = 25, SY = 26, SZ = 27, BK = 28, SYAW = 29, SPIT = 30, ROLL = 31;
-// the ship sits at F[SX..SZ]; the camera follows behind it: SET.cam = distance back, height, sideways
-function place(s) { F[SX] = s[0]; F[SY] = s[1]; F[SZ] = s[2]; F[YAW] = F[SYAW] = s[3]; F[PIT] = F[SPIT] = s[4]; F[BK] = 1; }
-const SHIPI = new Float32Array(48), sq = new Float64Array(4);
+const CX = 0, CY = 1, CZ = 2, YAW = 3, PIT = 4, FX = 5, FY = 6, FZ = 7, RX = 8, RZ = 9, UX = 10, UY = 11, UZ = 12, VX = 13, VY = 14, VZ = 15, TIME = 16, FLT = 17, LAST = 18, GPU = 19, HUDT = 20, SPL = 21, MX = 22, MY = 23, MZ = 24, SYAW = 25, SPIT = 26, ROLL = 27, FOC = 28;
+// the pilot's eye is the ship: F[CX..CZ], looking along yaw and pitch. SYAW, SPIT: the cockpit, which lags a little
+function place(s) { F[CX] = s[0]; F[CY] = s[1]; F[CZ] = s[2]; F[YAW] = F[SYAW] = s[3]; F[PIT] = F[SPIT] = s[4]; F[FOC] = 30; }
+const SHIPI = new Float32Array(60), sq = new Float64Array(4);
 // ship orientation from yaw, pitch, roll: mesh +y = forward, +z = up
 function shipQ(yaw, pit, rol) {
   const cp = cos(pit), sp = sin(pit), cy = cos(yaw), sy = sin(yaw), cr = cos(rol), sr = sin(rol);
@@ -202,8 +204,8 @@ await say('Growing the fungi…', 0.8, 2500);
 const Wd = makeWorld(D, T);
 D = T.smp = null;
 await say('Fitting out the ship…', 0.94, 1200);
-const KN = Wd.kinds, SHIP = meshShip().map(([m, mat]) => Object.assign(m.build(), { mat })), SPORE = meshSpore().build();
-const meshes = [...KN.map((k) => k.mesh), ...SHIP, SPORE];
+const KN = Wd.kinds, SHIP = meshCockpit().map(([m, mat, sd]) => Object.assign(m.build(), { mat, sd })), SPORE = meshSpore().build(), GNAT = meshGnat().build();
+const meshes = [...KN.map((k) => k.mesh), ...SHIP, SPORE, GNAT];
 let nV = 0, nI = 0;
 for (const m of meshes) { m.v0 = nV; m.i0 = nI; nV += m.nv; nI += m.ib.length; }
 const allV = new Uint8Array(nV * 16), allI = new Uint32Array(nI);
@@ -215,6 +217,14 @@ for (const k of KN) k.vb = buf(k.data, BU.VERTEX);
 const vbShip = buf(SHIPI, BU.VERTEX);
 const ibBig = buf(new Uint8Array(Wd.big.buf), BU.VERTEX), ibBigF = buf(new Uint8Array(Wd.bigF.buf), BU.VERTEX), ibSmall = buf(new Uint8Array(Wd.small.buf), BU.VERTEX);
 const ibSnowB = buf(Wd.snow, BU.VERTEX), nSnow = Wd.snow.length / 4, nFall = Wd.fall.length / 8, ibFall = nFall ? buf(Wd.fall, BU.VERTEX) : null;
+// forest floor only: fungus gnats circling the mushrooms, spores sinking from the fly agarics, and the new mushroom
+rseed(20);
+const gnats = [], dust = [], SPROUT = new Float32Array(48), vbSprout = buf(SPROUT, BU.VERTEX);
+for (const a of Wd.agarics) {
+  for (let i = 0; i < 5; i++) gnats.push(a.x + rr(-6, 6), a.y + rr(-14, 9), a.z + rr(-6, 6), rr(5, 18), rnd() * TAU, rr(0.35, 0.8) * (rnd() < 0.5 ? -1 : 1), rr(1.1, 1.5), rnd() * 6);
+  for (let i = 0; i < 700 / THIN; i++) dust.push(a.x, a.y, a.z, a.r, rnd(), rnd(), rnd(), rnd());
+}
+const nGnat = gnats.length / 8, nDust = dust.length / 8, ibGnat = nGnat && buf(new Float32Array(gnats), BU.VERTEX), ibDust = nDust && buf(new Float32Array(dust), BU.VERTEX);
 Q.writeTexture({ texture: tVol }, Wd.volD, { bytesPerRow: NX * 2, rowsPerImage: NY / 2 }, [NX / 2, NY / 2, NZ / 2]);
 Q.writeTexture({ texture: tMap }, Wd.gm, { bytesPerRow: 2048 }, [512, 512]);
 
@@ -354,13 +364,14 @@ function render() {
   m[40] = ux; m[41] = uy; m[42] = uz; m[43] = TANH;
   m[44] = fx; m[45] = fy; m[46] = fz; m[47] = NEAR;
   m[51] = 0; m[56] = EXPO; m[57] = RAYS; m[58] = det;
-  { const dx = F[SX] - cx, dy = F[SY] - cy, dz = F[SZ] - cz; m[59] = (dx * fx + dy * fy + dz * fz); }
-  // ship: four parts share one transform; its lamp shines just ahead of the nose
-  { const a = F[SYAW], b = F[SPIT], t = F[TIME]; shipQ(a, b, F[ROLL]);
-    const bob = sin(t * 1.3) * 0.05;
-    for (let i = 0; i < 4; i++) { const o = i * 12; SHIPI[o] = F[SX]; SHIPI[o + 1] = F[SY] + bob; SHIPI[o + 2] = F[SZ]; SHIPI[o + 3] = 1; SHIPI[o + 4] = sq[0]; SHIPI[o + 5] = sq[1]; SHIPI[o + 6] = sq[2]; SHIPI[o + 7] = sq[3]; SHIPI[o + 8] = SHIP[i].mat; SHIPI[o + 9] = 0; SHIPI[o + 10] = 1; SHIPI[o + 11] = 0; }
-    Q.writeBuffer(vbShip, 0, SHIPI);
-    m[60] = F[SX] + cos(b) * sin(a) * 2.6; m[61] = F[SY] + sin(b) * 2.6; m[62] = F[SZ] - cos(b) * cos(a) * 2.6; m[63] = SET.lamp * 6; }
+  m[59] = F[FOC];
+  // cockpit: trails the view by a fraction of the lag, and rolls into turns
+  shipQ(yaw + clamp((F[SYAW] - yaw) * 0.22, -0.09, 0.09), pitch + clamp((F[SPIT] - pitch) * 0.22, -0.06, 0.06), F[ROLL] * 0.07);
+  for (let i = 0; i < 5; i++) { const o = i * 12; SHIPI[o] = cx; SHIPI[o + 1] = cy; SHIPI[o + 2] = cz; SHIPI[o + 3] = 1; SHIPI[o + 4] = sq[0]; SHIPI[o + 5] = sq[1]; SHIPI[o + 6] = sq[2]; SHIPI[o + 7] = sq[3]; SHIPI[o + 8] = SHIP[i].mat; SHIPI[o + 9] = SHIP[i].sd; SHIPI[o + 10] = 1; SHIPI[o + 11] = 0; }
+  Q.writeBuffer(vbShip, 0, SHIPI);
+  // headlamp, a little ahead and below
+  m[60] = cx + fx * 2; m[61] = cy + fy * 2 - 0.5; m[62] = cz + fz * 2; m[63] = SET.lamp * 6;
+  m[64] = SOW[0]; m[65] = SOW[1]; m[66] = GS.grow; m[67] = GS.pulse; m[68] = GS.load[0]; m[69] = GS.load[1]; m[70] = GS.pulse;
   Q.writeBuffer(ubo, 0, UB);
   WT[0] = F[TIME]; Q.writeBuffer(uboW, 0, WT);
 
@@ -380,7 +391,9 @@ function render() {
   drawCells(r, T.start, T.lo, T.hi, 1.5, 1, 0, 0, 240);
   r.setPipeline(pSolid); r.setVertexBuffer(0, vbMesh); r.setIndexBuffer(ibMesh, 'uint32');
   for (const k of KN) if (k.n) { r.setVertexBuffer(1, k.vb); drawCells(r, k.start, k.lo, k.hi, k.r, k.mesh, 0, k.near, k.far); }
-  r.setVertexBuffer(1, vbShip); for (let i = 0; i < 4; i++) r.drawIndexed(SHIP[i].ib.length, 1, SHIP[i].i0, SHIP[i].v0, i);
+  r.setVertexBuffer(1, vbShip); for (let i = 0; i < 5; i++) r.drawIndexed(SHIP[i].ib.length, 1, SHIP[i].i0, SHIP[i].v0, i);
+  if (GS.sprout > 0) { r.setVertexBuffer(1, vbSprout); for (let i = 0; i < 4; i++) { const k = KN[Wd.sprout[i]].mesh; r.drawIndexed(k.ib.length, 1, k.i0, k.v0, i); } }
+  if (nGnat) { r.setPipeline(pGnat); r.setVertexBuffer(1, ibGnat); r.drawIndexed(GNAT.ib.length, nGnat, GNAT.i0, GNAT.v0, 0); }
   if (nFall) { r.setPipeline(pFish); r.setVertexBuffer(1, ibFall); r.drawIndexed(SPORE.ib.length, nFall, SPORE.i0, SPORE.v0, 0); }
   // kelp and plants: 9-row blades up close, 5 rows mid-range, a decimated set far away
   r.setPipeline(pLeaf); r.setVertexBuffer(0, ibBig); drawCells(r, Wd.big.start, Wd.big.lo, Wd.big.hi, 5, false, 18, 0, 24);
@@ -389,6 +402,7 @@ function render() {
   r.setPipeline(pLeafS); r.setVertexBuffer(0, ibSmall); drawCells(r, Wd.small.start, Wd.small.lo, Wd.small.hi, 1.5, false, 6, 0, 70);
   r.setPipeline(pBack); r.draw(4);
   r.setPipeline(pSnow); r.setVertexBuffer(0, ibSnowB); r.draw(4, nSnow);
+  if (nDust) { r.setPipeline(pFall); r.setVertexBuffer(0, ibDust); r.draw(4, nDust); }
   r.end();
   // light shafts
   r = e.beginRenderPass(passRays); r.setPipeline(pRays); r.setBindGroup(0, bgRays); r.draw(3); r.end();
@@ -410,15 +424,29 @@ function render() {
 // each axis for the gradient
 const CE = new Float64Array([0, 0, 0, .375, 0, 0, -.375, 0, 0, 0, .375, 0, 0, -.375, 0, 0, 0, .375, 0, 0, -.375]), CS = new Float64Array(7);
 const cv = (x, y, z) => { const b = CI[(x >> 2) + CN * ((y >> 2) + NY / 4 * (z >> 2))]; return b > 1 ? CG[b * 64 - 128 + (x & 3) + 4 * (y & 3) + 16 * (z & 3)] : b * 254 - 127; };
+const YTOP = OY + NY * VS - 6; // above this there is no terrain
+// organisms close enough to matter this frame (indices into Wd.bodies), refreshed by near()
+const BD = Wd.bodies, NR = new Uint16Array(BD.length); let nNR = 0;
+function near(reach) { nNR = 0; for (let i = 0; i < BD.length; i++) { const o = BD[i], dx = F[CX] - o.x, dy = F[CY] - o.y, dz = F[CZ] - o.z, R = o.r + reach; if (dx * dx + dy * dy + dz * dz < R * R) NR[nNR++] = i; } }
+function bodyD(x, y, z) { // depth inside the nearest organism, < 0 outside
+  let b = -99;
+  for (let i = 0; i < nNR; i++) {
+    const o = BD[NR[i]], s = o.s, px = (x - o.x) / s, py = (y - o.y) / s, pz = (z - o.z) / s, q = o.q, qx = q[0], qy = q[1], qz = q[2], qw = q[3];
+    const ux = 2 * (qy * pz - qz * py), uy = 2 * (qz * px - qx * pz), uz = 2 * (qx * py - qy * px);
+    const d = o.f(px + qw * ux + qy * uz - qz * uy, py + qw * uy + qz * ux - qx * uz, pz + qw * uz + qx * uy - qy * ux) * s; if (d > b) b = d;
+  }
+  return b;
+}
 function sd(j) {
-  const x = (F[CX] + CE[j * 3] - OX) / VS - CO, y = (F[CY] + CE[j * 3 + 1] - OY) / VS, z = (F[CZ] + CE[j * 3 + 2] - OZ) / VS - CO;
+  const x = (F[CX] + CE[j * 3] - OX) / VS - CO, y = (min(F[CY], YTOP) + CE[j * 3 + 1] - OY) / VS, z = (F[CZ] + CE[j * 3 + 2] - OZ) / VS - CO;
   const ix = x | 0, iy = y | 0, iz = z | 0, u = x - ix, v = y - iy, a = cv(ix, iy, iz), b = cv(ix, iy + 1, iz), c = cv(ix, iy, iz + 1), d = cv(ix, iy + 1, iz + 1);
   const p = a + (cv(ix + 1, iy, iz) - a) * u, q = b + (cv(ix + 1, iy + 1, iz) - b) * u, r = c + (cv(ix + 1, iy, iz + 1) - c) * u, s = d + (cv(ix + 1, iy + 1, iz + 1) - d) * u;
-  const e = p + (q - p) * v; CS[j] = (e + (r + (s - r) * v - e) * (z - iz)) / 127;
+  const e = p + (q - p) * v; const t = F[CY] > YTOP ? -1 : (e + (r + (s - r) * v - e) * (z - iz)) / 127;
+  const o = bodyD(F[CX] + CE[j * 3], F[CY] + CE[j * 3 + 1], F[CZ] + CE[j * 3 + 2]); CS[j] = max(t, o < -1 ? -1 : o);
 }
 // Moves the camera by F[MX..MZ] in steps shorter than its radius CR (so it can't pass through thin rock), pushing it
 // back out after each step and dropping velocity into the rock, so it slides along.
-const CR = 0.5;
+const CR = 0.95;
 function collide() {
   const n = floor(sqrt(F[MX] * F[MX] + F[MY] * F[MY] + F[MZ] * F[MZ]) / 0.4) + 1;
   for (let i = 0; i < n; i++) {
@@ -435,14 +463,11 @@ function collide() {
   }
 }
 
-// puts the camera behind the ship, closer when something solid is in between
-function follow(dt) {
-  const cp = cos(F[PIT]), sp = sin(F[PIT]), sy = sin(F[YAW]), cy = cos(F[YAW]), b = SET.cam[0], h = SET.cam[1], w = SET.cam[2];
-  const ox = -cp * sy * b - sy * sp * h + cy * w, oy = -sp * b + cp * h, oz = cp * cy * b + cy * sp * h + sy * w;
-  let k = 1;
-  for (; k < 11; k++) { const t = k / 10; F[CX] = F[SX] + ox * t; F[CY] = F[SY] + oy * t; F[CZ] = F[SZ] + oz * t; sd(0); if (CS[0] > -0.7) break; }
-  const q = max((k - 1) / 10, 0.25); F[BK] += (q - F[BK]) * (q < F[BK] ? 1 : 1 - exp(-dt * 3)); const t = F[BK];
-  F[CX] = F[SX] + ox * t; F[CY] = F[SY] + oy * t; F[CZ] = F[SZ] + oz * t;
+// what the pilot is looking at sets the focus distance
+function focus(dt) {
+  let d = 4; const cp = cos(F[PIT]), ax = cp * sin(F[YAW]), ay = sin(F[PIT]), az = -cp * cos(F[YAW]), x = F[CX], y = F[CY], z = F[CZ];
+  for (; d < 60; d += 1.8) { F[CX] = x + ax * d; F[CY] = y + ay * d; F[CZ] = z + az * d; sd(0); if (CS[0] > -0.1) break; }
+  F[CX] = x; F[CY] = y; F[CZ] = z; F[FOC] += (d - F[FOC]) * (1 - exp(-dt * 3.5));
 }
 
 function frame(now) {
@@ -469,7 +494,6 @@ function frame(now) {
   }
   F[TIME] += dt;
   {
-    F[CX] = F[SX]; F[CY] = F[SY]; F[CZ] = F[SZ]; // steer and collide as the ship, then step back to the camera
     // touch: holding the finger away from where it went down keeps turning, like a joystick
     if (tId >= 0) {
       const tr = 4 / (innerWidth < innerHeight ? innerWidth : innerHeight); let jx = (tx - tx0) * tr, jy = (ty - ty0) * tr;
@@ -487,14 +511,15 @@ function frame(now) {
     const rad = sqrt(x * x + z * z), rl = SET.lim[2]; if (rad > rl) { x *= rl / rad; z *= rl / rad; }
     y = y < SET.lim[0] ? SET.lim[0] : y > SET.lim[1] ? SET.lim[1] : y;
     F[YAW] = yaw; F[PIT] = pitch; F[VX] = vx; F[VY] = vy; F[VZ] = vz; F[MX] = x - F[CX]; F[MY] = y - F[CY]; F[MZ] = z - F[CZ];
-    collide();
-    F[SX] = F[CX]; F[SY] = F[CY]; F[SZ] = F[CZ];
-    // the ship leans into turns and its nose lags the view a little
+    near(70); collide();
+    // the cockpit leans into turns and lags the view a little
     const ks2 = 1 - exp(-dt * 6), dy = F[YAW] - F[SYAW]; F[SYAW] += dy * ks2; F[SPIT] += (F[PIT] - F[SPIT]) * ks2;
     const tr = clamp(dy * 2.2 + mr * 0.45, -1, 1); F[ROLL] += (tr - F[ROLL]) * ks2;
-    follow(dt);
+    focus(dt);
   }
+  play(dt);
   render();
+  mark();
   if (hud) {
     hN++; if (dtr > hMax) hMax = dtr; if (dtr < hMin) hMin = dtr; if (dtr > hPer * 1.5) { hLate++; hTot++; }
     F[HUDT] += dtr / 1000;
@@ -510,20 +535,20 @@ const key = (e, v) => {
     default: if (v && !e.repeat) {
       if (e.code === 'KeyH') { hud = !hud; hTot = 0; hPer = 1e9; info.textContent = ''; }
       else if (e.code === 'Escape') ui(true);
-      else if (e.code >= 'Digit1' && e.code <= 'Digit3') travel(+e.code[5]);
+      else if (e.code === 'KeyM') mute();
     }
   }
 };
 // behind the menu only the stats and mute keys work
-addEventListener('keydown', (e) => { if (menu && e.code !== 'KeyH') return; key(e, 1); });
+addEventListener('keydown', (e) => { if (menu && e.code !== 'KeyH' && e.code !== 'KeyM') return; sound(); key(e, 1); });
 addEventListener('keyup', (e) => key(e, 0));
 const release = () => { kf = kb = kl = kr = ku = kd = ks = 0; tId = -1; tN = 0; };
-const capture = () => { const p = canvas.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => canvas.requestPointerLock()).catch(() => 0); };
+const capture = () => { sound(); const p = canvas.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => canvas.requestPointerLock()).catch(() => 0); };
 canvas.addEventListener('click', capture);
 addEventListener('mousemove', (e) => { if (document.pointerLockElement === canvas) { mdx += e.movementX; mdy += e.movementY; } });
 addEventListener('blur', release);
 const touch = (e) => {
-  e.preventDefault(); tN = e.touches.length;
+  e.preventDefault(); sound(); tN = e.touches.length;
   let f = null, first = false; for (let i = 0; i < tN; i++) if (e.touches[i].identifier === tId) f = e.touches[i];
   if (!f) { tId = -1; if (tN) { f = e.touches[0]; tId = f.identifier; first = true; } }
   if (f) {
@@ -541,26 +566,25 @@ let menu = true;
 const bDive = $('d');
 const ui = (m) => {
   if (dead) return;
+  if (m) logbook();
   menu = m; body.className = m ? 'm' : document.pointerLockElement ? 'g p' : 'g';
   // focus the dive button so Enter works (delayed: it can't take focus while still hidden)
   if (m) { release(); setTimeout(() => menu && bDive.focus(), 100); } else document.activeElement.blur();
 };
 const go = () => {
-  ui(false); bDive.textContent = 'Resume';
+  sound();  ui(false); bDive.textContent = 'Resume';
   // phones: go fullscreen and ask for landscape; where that is refused the CSS rotation still applies
   if (mob) document.documentElement.requestFullscreen?.()?.then(() => screen.orientation.lock('landscape')).catch(() => 0);
   if (!mob) capture();
 };
 bDive.onclick = go; $('o').onclick = () => ui(true);
 // detail buttons: the current level is lit, the others reload the page with theirs
-// settings: each is built on its own, so moving to another reloads the page
-const travel = (k) => { if (k === SC + 1) return; keep('sporeSet', k); keep('sporeLoad', ''); history.replaceState(null, '', '#' + k); location.reload(); };
-$('t').querySelectorAll('button').forEach((b, i) => { if (i === SC) b.className = 'on'; b.onclick = () => travel(i + 1); });
+$('r').onclick = () => { restart(); go(); };
 $('q').querySelectorAll('button').forEach((b, i) => { if (i === 2 - LV) b.className = 'on'; else b.onclick = () => { keep('spore', 2 - i); location.reload(); }; });
 document.addEventListener('pointerlockchange', () => ui(!document.pointerLockElement));
 
 // draw the first frame and wait for the GPU to finish it (pipelines get compiled on first use) before the reveal
-place(SET.start); follow(0);
+place(SET.start); restart();
 await say('Letting the light in…', 1, 400);
 render(); await Q.onSubmittedWorkDone();
 setTimeout(keep, 15e3, 'sporeLoad', ''); // the load counts as survived after 15 s of frames

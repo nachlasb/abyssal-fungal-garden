@@ -1,19 +1,24 @@
-// development only: still(o) renders one frame exactly as asked, with the frame loop stopped
+// development only, in dev.html: renders or simulates without the live frame loop
 {
-  let held = false; const draw = render; render = () => { if (!held) draw(); };
-  const px = (x, y, z) => { const a = UB, w = a[3] * x + a[7] * y + a[11] * z + a[15]; return w < 0.1 ? null : [(a[0] * x + a[8] * z + a[12]) / w * 0.5 + 0.5, 0.5 - (a[1] * x + a[5] * y + a[9] * z + a[13]) / w * 0.5, w]; };
+  let held = true; const draw = render; render = () => { if (!held) draw(); };
+  // one frame exactly as asked: o.at = [x, y, z, yaw, pitch], o.t = time, o.gs = game state to merge
   window.still = async (o = {}) => {
-    held = true; dynT = -Infinity; menu = false; body.className = 'g'; det = 1; pix = 1e9; resize();
-    const s = o.start || SET.start, c = SET.cam, r = o.rot || SET.shipRot; if (o.cam) SET.cam = o.cam;
-    F[TIME] = o.t ?? 12; place(s); follow(0); if (o.free) { F[CX] = o.free[0]; F[CY] = o.free[1]; F[CZ] = o.free[2]; F[YAW] = o.free[3]; F[PIT] = o.free[4]; } SET.cam = c; F[SYAW] += r[0]; F[SPIT] += r[1]; F[ROLL] = r[2];
-    draw(); await Q.onSubmittedWorkDone();
-    return { W, H, um: SET.um, focus: UB[59], tanh: TANH, tags: Wd.tags.map((t) => [t[0], t[1], px(t[2], t[3], t[4])]), name: SET.name, sub: SET.sub, n: KN.map((k) => k.n), leaves: Wd.big.n, tri: T.start[256] * 2, sd: (F[CX] = F[SX], F[CY] = F[SY], F[CZ] = F[SZ], sd(0), CS[0]), y: F[SY] };
+    dynT = -Infinity; det = 1; pix = 1e9; resize(); if (o.at) place(o.at); if (o.t) F[TIME] = o.t; Object.assign(GS, o.gs); if (GS.sprout) setSprout(GS.sprout);
+    F[ROLL] = o.roll || 0; near(70); focus(100); menu = false; body.className = 'g'; play(o.dt || 0); held = false; draw(); held = true; mark(); await Q.onSubmittedWorkDone();
+    near(70); sd(0); return { at: [F[CX], F[CY], F[CZ], F[YAW], F[PIT]], clear: -CS[0], focus: F[FOC], goal: $('gh').textContent };
   };
-  // runs n frames of the real loop at 30 fps, forward key held, and logs the ship's path
-  window.step = async (n, yaw = F[YAW]) => {
-    held = false; menu = false; body.className = 'g'; kf = 1; F[YAW] = yaw; const raf = window.requestAnimationFrame, out = []; window.requestAnimationFrame = () => 0;
-    for (let i = 0; i < n; i++) { dynT = -Infinity; frame(F[LAST] + 33.3); if (i % 15 === 14) { await Q.onSubmittedWorkDone(); const c = [F[CX], F[CY], F[CZ]]; F[CX] = F[SX]; F[CY] = F[SY]; F[CZ] = F[SZ]; sd(0); F[CX] = c[0]; F[CY] = c[1]; F[CZ] = c[2]; out.push([F[SX], F[SY], F[SZ], CS[0], F[BK]].map((v) => +v.toFixed(2)).join(' ')); } }
-    kf = 0; window.requestAnimationFrame = raf; return out;
+  // plays without drawing. pilot(state) is called every 30th of a second and returns the keys held
+  window.sim = (secs, pilot) => {
+    const raf = window.requestAnimationFrame; window.requestAnimationFrame = () => 0; menu = false; body.className = 'g'; let worst = -9;
+    for (let i = 0; i < secs * 30; i++) {
+      dynT = -Infinity; const t = target();
+      const k = pilot({ x: F[CX], y: F[CY], z: F[CZ], yaw: F[YAW], pit: F[PIT], wp: t ? [WP[0], WP[1], WP[2]] : null, step: GS.step, i, v: hypot(F[VX], F[VY], F[VZ]) }); if (!k) break;
+      kf = k.f || 0; kb = k.b || 0; kl = k.l || 0; kr = k.r || 0; ku = k.u || 0; kd = k.d || 0; ks = k.s || 0; if (k.yaw != null) F[YAW] = k.yaw; if (k.pit != null) F[PIT] = k.pit;
+      frame(F[LAST] + 33.3); near(70); sd(0); if (CS[0] > worst) worst = CS[0];
+    }
+    release(); window.requestAnimationFrame = raf; return { worst, step: GS.step, parent: GS.parent, load: [...GS.load], found: [...found], at: [F[CX], F[CY], F[CZ]], time: F[TIME], hint: GS.hint };
   };
-  window.ready = true;
+  window.world = () => ({ agarics: Wd.agarics, sow: [SOW[0], Wd.gy, SOW[1]], bodies: BD.length, spots: Wd.spots.length, kinds: KN.map((k) => k.n), leaves: Wd.big.n + Wd.small.n });
+  window.keysNow = () => ({ kf, kb, menu, muted, audio: AC ? AC.state : 'none', cls: body.className, pilot: [F[CX], F[CY], F[CZ]], log: $('ln').textContent, restart: !$('r').hidden });
+  window.setSprout = setSprout; window.ready = true;
 }

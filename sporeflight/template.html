@@ -43,7 +43,7 @@ h1 {
 p { margin: 0; }
 #a { display: grid; width: 27em; max-width: 100%; }
 #a > * { grid-area: 1/1; transition: opacity .8s, visibility .8s; }
-#s, #w, #q, #t, #k, #h { font-size: .8em; letter-spacing: .12em; text-transform: uppercase; }
+#s, #w, #q, #k, #h, #lb { font-size: .8em; letter-spacing: .12em; text-transform: uppercase; }
 #w { margin-top: 1.2em; color: #ffc98a; text-wrap: balance; }
 
 /* loading bar */
@@ -80,14 +80,14 @@ a + a { background: #ff5e5b; color: #fff; }
 svg { width: 1.5em; height: 1.5em; fill: currentColor; }
 
 /* dark plates under the dive button: detail level, list of controls, touch hint */
-#q, #t, #k, #h { padding: 1em 1.6em; border-radius: .7em; background: #15100bb3; }
+#q, #k, #h, #lb { padding: 1em 1.6em; border-radius: .7em; background: #15100bb3; }
 
 /* detail level: three buttons in a row, the current one lit */
-#q, #t { display: flex; align-items: center; gap: .4em; padding: .4em; }
-#q span, #t span { flex: 1; color: #ffc98a; }
-#q button, #t button { flex: 1.2; padding: .7em 0; background: none; box-shadow: none; color: #fff3e2; }
-#q button:hover, #t button:hover { background: #ffc98a33; }
-#q .on, #t .on { background: linear-gradient(#ffd9a0, #e8813a); box-shadow: inset 0 -.2em #0003; color: #2a1608; pointer-events: none; }
+#q { display: flex; align-items: center; gap: .4em; padding: .4em; }
+#q span { flex: 1; color: #ffc98a; }
+#q button { flex: 1.2; padding: .7em 0; background: none; box-shadow: none; color: #fff3e2; }
+#q button:hover { background: #ffc98a33; }
+#q .on { background: linear-gradient(#ffd9a0, #e8813a); box-shadow: inset 0 -.2em #0003; color: #2a1608; pointer-events: none; }
 
 /* list of controls: two groups, key caps right-aligned against their labels */
 #k { display: flex; justify-content: center; gap: 2em; text-align: left; }
@@ -117,6 +117,32 @@ svg { width: 1.5em; height: 1.5em; fill: currentColor; }
   position: absolute; top: 1em; left: 1.2em; margin: 0; font: .8em/1.6 ui-monospace, Consolas, monospace;
   white-space: pre-wrap; text-shadow: 0 1px 4px #000; pointer-events: none;
 }
+
+/* species log in the menu, and the quieter restart button */
+#lg { display: grid; grid-template-columns: 1fr 1fr; gap: .15em 1.2em; margin: .5em 0 0; padding: 0; list-style: none; text-align: left; letter-spacing: 0; text-transform: none; font-weight: 500; color: #fff3e299; }
+#lg .on { color: #ffd9a0; font-weight: 700; }
+#r { padding: .6em; background: #15100b; color: #fff3e2; box-shadow: inset 0 0 0 2px #ffc98a80; font-size: .85em; }
+[hidden] { display: none !important; }
+
+/* in flight: goal, crosshair, marker and fact card. cqw/cqh: shares of this box, also when a phone turns the page */
+#v { position: absolute; inset: 0; overflow: hidden; container-type: size; pointer-events: none; opacity: 0; transition: opacity .6s; font-weight: 500; text-shadow: 0 0 .5em #000a, 0 1px 2px #000a; }
+.g #v { opacity: 1; }
+#v h2 { margin: 0; font: 700 1.5em/1.2 system-ui, sans-serif; }
+#gl { position: absolute; top: 1.3em; left: 1.3em; width: 24em; max-width: 44cqw; padding: .8em 1em .9em; border-radius: .6em; background: #15100b8c; }
+#ga, #fc { color: #ffd9a0; font-weight: 700; font-size: .85em; }
+#gt, #ft { margin-top: .25em; }
+#gb { height: .45em; margin-top: .7em; overflow: hidden; border-radius: 1em; background: #15100bb3; box-shadow: 0 0 0 1px #fff6; }
+#gf { display: block; height: 100%; background: #ffe2b0; transform: scaleX(0); transform-origin: 0; }
+#x { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -1.3em); text-align: center; }
+#x svg { display: block; width: 2.6em; height: 2.6em; margin: auto; fill: #fff; filter: drop-shadow(0 0 2px #000a); }
+#xr { fill: none; stroke: #ffd9a0; stroke-width: 2.4; stroke-dasharray: 100; stroke-dashoffset: 100; transform: rotate(-90deg); transform-origin: center; }
+#xn { min-height: 1.4em; font-weight: 600; }
+#mk { position: absolute; left: 0; top: 0; }
+#mk > div { display: grid; justify-items: center; width: 6em; margin: -1em 0 0 -3em; font-weight: 700; }
+#mk svg { width: 1.7em; height: 1.7em; fill: #ffc98a; filter: drop-shadow(0 0 3px #000c); }
+#fa { position: absolute; right: 1.8em; top: 4.6em; width: 21em; max-width: 40cqw; padding: .9em 1.1em 1em; border-radius: .6em; background: #15100bd9; text-shadow: none; }
+#fl { font-style: italic; color: #fff3e2cc; }
+@media (max-height: 30em) { #lb { display: none; } }
 </style>
 </head>
 <body class=l>
@@ -127,27 +153,34 @@ svg { width: 1.5em; height: 1.5em; fill: currentColor; }
     <div id=l><div id=p><i id=b></i></div><p id=s>Starting…</p><p id=w hidden>Use Google Chrome for optimal experience</p></div>
     <div id=g>
       <button id=d>Launch</button>
-      <p id=t><span>Setting</span><button>Forest floor</button><button>Gills</button><button>Foxfire log</button></p>
+      <button id=r hidden>Restart mission</button>
       <p id=q><span>Detail</span><button>Low</button><button>Medium</button><button>High</button></p>
       <div id=k>
         <p>
           <i><b>W</b><b>A</b><b>S</b><b>D</b></i>Fly
           <i><b>Q</b><b>E</b></i>Down / up
           <i><b>Shift</b></i>Faster
-          <i><b>1</b>–<b>3</b></i>Settings
         </p>
         <p>
           <i><b>Esc</b></i>Menu
+          <i><b>M</b></i>Sound
           <i><b>H</b></i>Stats
         </p>
       </div>
+      <div id=lb><p id=ln></p><ul id=lg></ul></div>
       <p id=h>Hold to fly forward · slide to steer · second finger to go faster</p>
     </div>
   </div>
   <p id=f>
-    <a href=https://github.com/Noniv/abyssal-garden target=_blank><svg viewBox="0 0 16 16"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>GitHub</a>
-    <a href=https://ko-fi.com/noniv target=_blank><svg viewBox="0 0 24 24"><path fill-rule=evenodd d="M2 5h16.5a4.5 4.5 0 0 1 0 9H17a6 6 0 0 1-6 5H8a6 6 0 0 1-6-6zM17 8v3h1.5a1.5 1.5 0 0 0 0-3zM9.5 15.5 5.9 12a2.2 2.2 0 0 1 3.6-2.5 2.2 2.2 0 0 1 3.6 2.5z"/></svg>Support</a>
+    <a href=https://github.com/Noniv/abyssal-garden target=_blank><svg viewBox="0 0 16 16"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>Original game</a>
+    <a href=https://ko-fi.com/noniv target=_blank><svg viewBox="0 0 24 24"><path fill-rule=evenodd d="M2 5h16.5a4.5 4.5 0 0 1 0 9H17a6 6 0 0 1-6 5H8a6 6 0 0 1-6-6zM17 8v3h1.5a1.5 1.5 0 0 0 0-3zM9.5 15.5 5.9 12a2.2 2.2 0 0 1 3.6-2.5 2.2 2.2 0 0 1 3.6 2.5z"/></svg>Support its author</a>
   </p>
+</div>
+<div id=v>
+  <div id=gl hidden><p id=ga></p><h2 id=gh></h2><p id=gt></p><div id=gb hidden><i id=gf></i></div></div>
+  <div id=x><svg viewBox="0 0 36 36"><circle cx=18 cy=18 r=1.6 /><circle id=xr cx=18 cy=18 r=15 pathLength=100 /></svg><p id=xn></p></div>
+  <div id=mk hidden><div><svg id=ma viewBox="0 0 24 24"><path d="M12 3l8 17-8-4.5L4 20z"/></svg><p id=md></p></div></div>
+  <div id=fa hidden><p id=fc></p><h2 id=fn></h2><p id=fl></p><p id=ft></p></div>
 </div>
 <button id=o aria-label=Menu>≡</button>
 <pre id=i></pre>
