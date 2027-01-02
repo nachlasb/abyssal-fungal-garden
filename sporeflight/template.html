@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang=en>
+<html lang=en data-level={{level}}>
 <head>
 <meta charset=utf-8>
-<title>SporeFlight</title>
+<title>{{title}}</title>
 <meta name=viewport content="width=device-width,initial-scale=1">
 <meta name=theme-color content=#15100b>
 <style>
@@ -121,7 +121,7 @@ svg { width: 1.5em; height: 1.5em; fill: currentColor; }
 /* species log in the menu, and the quieter restart button */
 #lg { display: grid; grid-template-columns: 1fr 1fr; gap: .15em 1.2em; margin: .5em 0 0; padding: 0; list-style: none; text-align: left; letter-spacing: 0; text-transform: none; font-weight: 500; color: #fff3e299; }
 #lg .on { color: #ffd9a0; font-weight: 700; }
-#r { padding: .6em; background: #15100b; color: #fff3e2; box-shadow: inset 0 0 0 2px #ffc98a80; font-size: .85em; }
+#r, #lv { padding: .6em; background: #15100b; color: #fff3e2; box-shadow: inset 0 0 0 2px #ffc98a80; font-size: .85em; }
 [hidden] { display: none !important; }
 
 /* in flight: goal, crosshair, marker and fact card. cqw/cqh: shares of this box, also when a phone turns the page */
@@ -143,17 +143,21 @@ svg { width: 1.5em; height: 1.5em; fill: currentColor; }
 #fa { position: absolute; right: 1.8em; top: 4.6em; width: 21em; max-width: 40cqw; padding: .9em 1.1em 1em; border-radius: .6em; background: #15100bd9; text-shadow: none; }
 #fl { font-style: italic; color: #fff3e2cc; }
 @media (max-height: 30em) { #lb { display: none; } }
+[data-level=dome] #lg { grid-template-columns: 1fr 1fr 1fr; gap: .1em 1.4em; }
+/* phones and short windows: the menu keeps only what is needed to start */
+@media (pointer: coarse), (max-height: 42em) { #lg { display: none; } #lb { padding: .6em 1.6em; } #m { gap: 2.5vmin; padding-bottom: 3.6em; } h1 { font-size: 2.6em; } #g { gap: 2.2vmin; } #f { bottom: .6em; } }
 </style>
 </head>
 <body class=l>
 <canvas id=c></canvas>
 <div id=m>
-  <h1>SporeFlight</h1>
+  <h1>{{title}}</h1>
   <div id=a>
     <div id=l><div id=p><i id=b></i></div><p id=s>Starting…</p><p id=w hidden>Use Google Chrome for optimal experience</p></div>
     <div id=g>
       <button id=d>Launch</button>
       <button id=r hidden>Restart mission</button>
+      <a id=lv href="{{href}}">{{other}}</a>
       <p id=q><span>Detail</span><button>Low</button><button>Medium</button><button>High</button></p>
       <div id=k>
         <p>
@@ -162,6 +166,7 @@ svg { width: 1.5em; height: 1.5em; fill: currentColor; }
           <i><b>Shift</b></i>Faster
         </p>
         <p>
+          <i><b>Mouse</b></i>Look / drag
           <i><b>Esc</b></i>Menu
           <i><b>M</b></i>Sound
           <i><b>H</b></i>Stats

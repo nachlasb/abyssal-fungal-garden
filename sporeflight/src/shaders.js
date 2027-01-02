@@ -76,6 +76,13 @@ fn dens(p: vec3f) -> f32 {
     d = smin(d, max(max(abs(p.x - k.x - 7. * (fbm(vec3f(p.z * .07, p.y * .05, k.x), 3) - .5)) - k.z, abs(p.z - k.y) - k.w), -22. - p.y), 1.5);
   }
   return min(d, 3.4 - p.y);
+}`, `
+// dunes: long soft ridges across the wind, and rock walls far out
+fn dens(p: vec3f) -> f32 {
+  let r = length(p.xz); let u = p.x * .8 + p.z * .6 + 26. * fbm(vec3f(p.xz * .012, 5.), 3);
+  let k = 1. - abs(sin(u * .035)); var g = -45. + 8. * k * k * fbm(vec3f(p.xz * .009, 2.), 3) + 9. * (fbm(vec3f(p.xz * .013, 8.), 4) - .5);
+  let m = fbm(vec3f(p.xz * .02, 21.), 4); g += 46. * ss(.50, .62, m + .20 * ss(150., 190., r)) * ss(138., 172., r);
+  return g - p.y;
 }`][SC]}
 @compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) id: vec3u) {
   if (any(id >= u.n.xyz)) { return; }
@@ -198,7 +205,17 @@ const SUNC = vec3f(3.3, 2.45, 1.85); const AMBU = vec3f(.085, .035, .035); const
 const GLOW = vec3f(0.); const LAMP = vec3f(1., .80, .55);`, `
 const SIG = vec3f(.0105, .0092, .0088); const FOGC = vec3f(.007, .015, .026); const FPH = .6;
 const SUNC = vec3f(.50, .68, .98); const AMBU = vec3f(.012, .019, .030); const AMBD = vec3f(.005, .009, .012);
-const GLOW = vec3f(.055, .56, .19); const LAMP = vec3f(1., .66, .34);`][SC]}
+const GLOW = vec3f(.055, .56, .19); const LAMP = vec3f(1., .66, .34);`, `
+const SIG = vec3f(.0011, .0013, .0017); const FOGC = vec3f(.62, .52, .43); const FPH = .8;
+const SUNC = vec3f(2.75, 2.0, 1.28); const AMBU = vec3f(.27, .36, .50); const AMBD = vec3f(.25, .18, .12);
+const GLOW = vec3f(9.5, 7.2, 4.9); const LAMP = vec3f(1., .82, .58);
+// power of the pod that p is in (the main dome always has some); pad: how far its windows stand out
+const PD = array<vec4f, 5>(${SC === 3 ? [1,2,3,4,5].map((i) => { const p = PODS[i], o = wpos(p, 0, 0, 0); return `vec4f(${o[0]}.0, ${o[2]}.0, ${max(...p.prof.map((q) => q[1])) * K + 2}.0, ${o[1] + p.prof[0][0] * K - 3}.0)`.replace(/(\.\d+)\.0/g, '$1'); }).join(', ') : ''});
+fn pwr(p: vec3f) -> f32 {
+  for (var i = 0; i < 5; i++) { let c = PD[i]; if (distance(p.xz, c.xy) < c.z && p.y > c.w) { return select(g.cargo.w, g.grow[min(i, 3)], i < 4); } }
+  return 1.;
+}`][SC]}
+${SC === 3 ? '' : 'fn pwr(p: vec3f) -> f32 { return 1.; }'}
 const SC = ${SC};
 const TAU = 6.2831853;
 const LOW = ${LV > 1};
@@ -218,6 +235,20 @@ fn skyC(rd: vec3f, sun: vec3f) -> vec3f {
     let tr = ss(-.10, .10, rd.y - .10 * hs2(floor(vec2f(rd.x / max(-rd.z, .1) * 40., 1.))) - .07 * sin(rd.x * 30.));
     let st = vec2f(atan2(rd.x, rd.z), rd.y) * 70.; let si = floor(st); let sd = length(fract(st) - .5) ;
     return mix(vec3f(.020, .040, .062), vec3f(.010, .022, .046), ss(.0, .9, rd.y)) * mix(.45, 1., tr) + vec3f(.5, .6, .8) * step(.95, hs2(si)) * ss(.09, .02, sd) * ss(.3, .5, rd.y); }
+  if (SC == 3) { // pale dusty sky, a ringed moon, and mesas on the horizon
+    var s = mix(vec3f(1.0, .82, .62), vec3f(.30, .46, .66), ss(-.02, .55, rd.y)); s = mix(s, vec3f(.62, .50, .38), ss(.0, -.25, rd.y));
+    s += vec3f(1., .72, .40) * (pow(mu, 8.) * .35 + pow(mu, 90.) * .9) + vec3f(14., 10., 6.) * ss(.99955, .9998, mu);
+    let m = normalize(vec3f(.42, .34, -.84)); let a = normalize(cross(vec3f(0., 1., 0.), m)); let b = cross(m, a); let q = vec2f(dot(rd, a), dot(rd, b)); 
+    if (dot(rd, m) > 0.) {
+      let r = length(q) / .105; let n = vec3f(q / .105, sqrt(max(0., 1. - r * r))); let lit = sat(dot(n, normalize(vec3f(-.75, .35, .3)))); let band = .9 + .1 * sin(q.y * 190. + 3. * sin(q.x * 30.));
+      s = mix(s, s * .72 + vec3f(.62, .55, .50) * lit * band, ss(1., .985, r) * .8);
+      let e = length(vec2f(q.x * .94 + q.y * .34, (q.y * .94 - q.x * .34) * 4.6)) / .105; let front = step(0., -(q.y * .94 - q.x * .34));
+      s += vec3f(.34, .29, .24) * ss(1.35, 1.4, e) * ss(2.1, 2.05, e) * (.55 + .45 * sin(e * 46.)) * max(front, step(1., r)) * .6;
+    }
+    let w = atan2(rd.x, -rd.z); let h = .035 + .03 * step(.35, hs(floor(w * 5.))) * ss(.0, .12, fract(w * 5.)) * ss(1., .86, fract(w * 5.)) + .012 * sin(w * 9.) + .006 * sin(w * 31.);
+    let f = .5 + .5 * sin(w * 160. + 4. * sin(w * 23.)); s = mix(s, mix(vec3f(.72, .52, .40), vec3f(.86, .66, .50), f * .4) * (.85 + .5 * mu), ss(h, h - .004, rd.y) * ss(-.3, .0, rd.y) * .75);
+    return s;
+  }
   let az = atan2(rd.x, -rd.z);
   var c = mix(vec3f(.17, .21, .08), vec3f(.36, .46, .24), ss(-.02, .5, rd.y)) * (.55 + .5 * rd.y);
   c += vec3f(1., .85, .5) * (pow(mu, 5.) * .55 + pow(mu, 60.) * 1.5);
@@ -273,10 +304,10 @@ fn cuv(p: vec3f) -> vec2f { return p.xz - g.sun.xz * (p.y / g.sun.y); }
 fn caus(p: vec3f, d: f32) -> vec3f { let q = textureSample(tW, sR, cuv(p) / 150.).r; return vec3f(select(.4, .05 + .62 * q, SC == 0)); }
 fn caus2(p: vec3f, d: f32) -> f32 { return caus(p, d).g * 1.5; }
 fn sunE(y: f32, z: f32) -> vec3f { return SUNC; }
-fn vol(p: vec3f) -> vec4f { return textureSampleLevel(tV, sC, (p - vec3f(${OX}., ${OY}., ${OZ}.)) / vec3f(${NX * VS}., ${NY * VS}., ${NZ * VS}.), 0.); }
+fn vol(p: vec3f) -> vec4f { return textureSampleLevel(tV, sC, (p - vec3f(${OX}., ${OY}., ${OZ}.)) / vec3f(${NX * VS}., ${NY * VS}., ${NZ * VS}.), 0.) * vec4f(1., 1., pwr(p), 1.); }
 fn amb(p: vec3f, n: vec3f, sky: f32, z: f32) -> vec3f {
-  let up = n.y * .5 + .5; let k = select(.25 + .75 * sky, .55 + .45 * sky, SC == 1);
-  return mix(AMBD, AMBU, up * up) * k + GLOW * vol(p + n * 2.).b * .17;
+  let up = n.y * .5 + .5; let k = select(select(.25 + .75 * sky, .55 + .45 * sky, SC == 1), .05 + .95 * sky, SC == 3);
+  return mix(AMBD, AMBU, up * up) * k + GLOW * vol(p + n * 2.).b * .17 * select(1., .78 + .3 * n.y, SC == 3);
 }
 fn zone(p: vec3f) -> f32 { return 0.; }
 fn side(p: vec3f, n: vec3f, open: f32, z: f32) -> vec3f { return FOGC * open * (1. - abs(n.y)) * .45; }
@@ -285,7 +316,7 @@ fn lampE(p: vec3f, n: vec3f, wrap: f32) -> vec3f { let v = g.lamp.xyz - p; let d
 // skylight at most 150 m along the ray: past that, terrain and the background behind it (vsB) get the same haze
 fn fog(c: vec3f, wp: vec3f, z: f32) -> vec3f {
   let v = wp - g.cam.xyz; let d = length(v); let rd = v / d;
-  return c * exp(-SIG * d) + fogIn(g.cam.xyz, rd, d, z, g.sun.xyz) * (.58 + .42 * vol(g.cam.xyz + rd * min(d, 150.)).g);
+  return c * exp(-SIG * d) + fogIn(g.cam.xyz, rd, d, z, g.sun.xyz) * select(.58 + .42 * vol(g.cam.xyz + rd * min(d, 150.)).g, .04 + .96 * vol(g.cam.xyz + rd * d * .7).g, SC == 3);
 }
 fn qrot(q: vec4f, v: vec3f) -> vec3f { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 `;
@@ -415,7 +446,27 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
   } else if (mat == 45) { // vial: fills with spore powder
     let f = select(g.cargo.x, g.cargo.y, sd > .5); let nv = sat(dot(n0, V)); let full = ss(.02, -.02, i.ao - .14 - .74 * f) * step(.02, f);
     alb = mix(vec3f(.03, .035, .03), vec3f(.92, .86, .70) * (.75 + .35 * F.h), full); gloss = 1.; bump = .1 * full; emi = mix(vec3f(.20, .17, .12) * pow(1. - nv, 2.), vec3f(1., .78, .46) * (.22 + .5 * g.cargo.z), full); }
-  let ship = mat >= 40;
+  if (SC == 3 && (mat == 0 || mat == 53)) { // sand with wind ripples; boulders
+    let rp = sin((i.wp.x * .8 + i.wp.z * .6) * 2.6 + 5. * A.c + 2. * sin(i.wp.z * .13)) * ss(70., 12., dist) * sat(n0.y * 2. - 1.);
+    alb = mix(vec3f(.60, .43, .27), vec3f(.80, .63, .44), sat(.5 + .9 * (A.c - .5) + .35 * (C.h - .5))) * (1. + .07 * rp); let st = .5 + .5 * sin(i.wp.y * 1.1 + 3. * B.c);
+    alb = mix(alb, mix(vec3f(.44, .27, .18), vec3f(.66, .46, .31), st * .6 + .4 * B.h), select(ss(.86, .62, n0.y), 1., mat == 53)); bump = .55; gloss = .05;
+  }
+  if (mat == 50) { // painted parts: the colour's number is in the vertex
+    let t = textureLoad(tM, vec2i(i32(round(i.ao * 127.) + 127.), 0), 0); let k = pow(t.rgb, vec3f(2.2)); let P = pwr(i.wp);
+    alb = k * (.84 + .32 * B.h); bump = .12; gloss = .22; emi = k * t.a * mix(.05, 3.1, P); alb *= 1. - t.a * .8;
+  }
+  if (mat == 51) { // weathered hull plates, laid out around the pod's axis
+    let N0 = round(sd * 100.); let a = atan2(lp.x, lp.z) / TAU + .5; let r = length(lp.xz); let y = lp.y / 4.4 + sd * 7.; let rw = floor(y);
+    let n = N0 * select(1., .5, hs(rw * 3.1) > .6) * select(1., 2., hs(rw * 1.7) > .8); let u = a * n + hs(rw) ; let cl = floor(u); let id = vec2f(cl - n * floor(cl / n), rw); let wd = max(TAU * r / n, .5);
+    let e = min(min(fract(u), 1. - fract(u)) * wd, min(fract(y), 1. - fract(y)) * 4.4); let aa = .05 + dist * .0012; let seam = ss(.045 + aa, .045, e) * ss(330., 60., dist);
+    let t = hs2(id + 3.); alb = mix(vec3f(.60, .56, .49), vec3f(.77, .74, .68), t) * (.9 + .2 * B.h);
+    let q = vec2f(fract(u) * wd, fract(y) * 4.4) - vec2f(wd * (.25 + .3 * hs2(id + 9.)), 1.3); let bx = max(abs(q.x - wd * .12) - wd * .12, abs(q.y - .7) - .7); let inr = ss(.03 + aa, .03, abs(bx)) * step(.6, hs2(id + 17.)) * ss(160., 40., dist);
+    let run = textureSampleLevel(tD, sR, vec2f(a * 9., lp.y * .012), 0.); let run2 = textureSampleLevel(tD, sR, vec2f(a * 31., lp.y * .03), 0.);
+    let wl = ss(.9, .6, abs(n0.y)); alb *= 1. - .34 * wl * ss(.48, .78, run.b * .6 + run2.b * .5) ; alb = mix(alb, vec3f(.40, .27, .17), ss(.60, .80, run2.a * .55 + A.h * .5) * .45 * wl);
+    alb *= .80 * (1. - .62 * seam - .4 * inr); bump = .22; gloss = .16;
+    if (!ff) { alb = mix(vec3f(.50, .44, .36), vec3f(.62, .56, .47), t) * (1. - .5 * seam); gloss = .08; }
+  }
+  let ship = mat >= 40 && mat < 50;
   let N = normalize(qrot(i.q, normalize(on + (A.n * .85 + B.n * .65 + C.n * .45 * ss(60., 12., dist) + F.n * .5 * fk) * bump + grain)));
   let v1 = vol(i.wp + n0 * 1.5); let v2 = vol(i.wp + n0 * 4.5);
   let tv = (sat((v1.r - .5) * 8.) * .55 + sat((v2.r - .5) * 2.7) * .45);
@@ -436,6 +487,7 @@ fn tri(p: vec3f, n: vec3f, s: f32) -> TP {
   c += (amb(i.wp, R, v1.g, z) + side(i.wp, R, sat((v2.r - .5) * 2.7), z)) * ao * (.05 + gloss * .8) * (.06 + .94 * pow(1. - ndv, 4.));
   if (ship) { c += alb * (LAMP * .10 + GLOW * .03) * (.4 + .6 * sat(N.y * .5 + .5)) + select(vec3f(.3, .36, .42) * .10, AMBU * .5, SC != 2) * pow(1. - ndv, 3.); c += SUNC * pow(sat(dot(N, H)), 140.) * 1.2 * gloss * sh; }
   else { c += alb * lampE(i.wp, N, sss * .6) * (1. + gloss * 2. * pow(ndv, 24.)); }
+  if (SC == 3 && mat == 50) { c = mix(c, emi, step(.3, emi.r + emi.g + emi.b) * .85); }
   return fin(fog(c, i.wp, z));
 }
 `;
@@ -598,6 +650,33 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   let c = alb * (E * (.2 + .8 * abs(dot(n, L))) + amb(i.wp, n, 1., 0.)) + E * pow(sat(dot(n, normalize(V + L))), 30.) * .5 + AMBU * pow(1. - sat(dot(n, V)), 3.) * .4;
   return fin(fog(c, i.wp, 0.));
 }
+// the station's crew: some pace up and down, some stand and work. Part numbers come with the mesh
+fn ink(k: f32) -> vec3f { return pow(textureLoad(tM, vec2i(i32(k + .5), 0), 0).rgb, vec3f(2.2)); }
+@vertex fn vsCrew(i: VI) -> VO {
+  var o: VO; let k = i32(round(i.n.w * 127.)); let still = i.b.y < 0.; let t = g.cam.w; let ph = select(t * i.b.y + i.b.x, i.b.x, still); let v = sin(ph) * select(1.5, .9, still);
+  let walk = !still && abs(v) < 1.; let sw = select(0., sin(t * 7. + i.b.x) * .5, walk); var l = i.p; var n = i.n.xyz;
+  var an = 0.; var pv = vec3f(0.);
+  if (k == 4 || k == 5) { an = sw * select(-1., 1., k == 4); pv.y = .27; } if (k == 6 || k == 7) { pv.y = .56; if (!still) { an = sw * select(1., -1., k == 6); } }
+  let c = cos(an); let s = sin(an); l -= pv; l = vec3f(l.x * c - l.y * s, l.x * s + l.y * c, l.z); 
+  if (still && k >= 6) { let e = -1.15 + .25 * sin(t * 3. + i.b.x + f32(k) * 2.); l = vec3f(l.x, l.y * cos(e) - l.z * sin(e), l.y * sin(e) + l.z * cos(e)); }
+  l += pv; if (k < 4 || k > 5) { l.y += abs(sw) * .03; }
+  // walkers face the way they go, workers face the room
+  let f = select(vec2f(0., 1.), vec2f(1., 0.), walk); if (walk) { let d = sign(cos(ph)); l = vec3f((l.z + l.x * .0) * -d + l.x * step(3.5, f32(k)) , l.y, l.x * -d * step(f32(k), 3.5) + select(0., l.x * 0., k > 3)); if (k == 4 || k == 6) { l.z += -.05 * f32(k - 2) * .6; } if (k == 5 || k == 7) { l.z += .05 * f32(k - 3) * .6; } }
+  let w = i.a.xyz + l * ${SC === 3 ? 2.5 : 1} + vec3f(clamp(v, -1., 1.) * i.a.w, 0., 0.);
+  o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = n; o.op = select(select(vec3f(.02, .022, .03), ink(i.b.z), k == 1 || k > 5), select(ink(i.b.w), vec3f(.05, .03, .02) + .12 * fract(i.b.x * 7.3) * vec3f(1., .7, .4), k == 3), k == 2 || k == 3); o.sd = 0.; o.lt = shadow1(w + n * .2);
+  return o;
+}
+// shuttles on wide loops around the station. a: centre, radius; b: phase, speed, tilt
+@vertex fn vsShut(i: VI) -> VO {
+  var o: VO; let t = g.cam.w * i.b.y + i.b.x; let R = i.a.w; let P = i.a.xyz + vec3f(R * cos(t), R * i.b.z * sin(2. * t + 1.), R * .82 * sin(t));
+  let T = normalize(vec3f(-sin(t), 2. * i.b.z * cos(2. * t + 1.), .82 * cos(t)) * sign(i.b.y)); let bank = .35 * sign(i.b.y); let S0 = normalize(cross(vec3f(0., 1., 0.), T)); let U0 = cross(T, S0); let S = S0 * cos(bank) + U0 * sin(bank); let U = cross(T, S);
+  let w = P + (S * i.p.x + U * i.p.y + T * i.p.z) * 2.5; let c = textureLoad(tM, vec2i(i32(round(i.n.w * 127.) + 127.), 0), 0);
+  o.cp = g.vp * vec4f(w, 1.); o.wp = w; o.n = S * i.n.x + U * i.n.y + T * i.n.z; o.op = pow(c.rgb, vec3f(2.2)); o.sd = c.a; o.lt = 1.; return o;
+}
+@fragment fn fsCrew(i: VO, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
+  let n = normalize(i.n) * select(-1., 1., ff); let c = i.op * (SUNC * i.lt * sat(dot(n, g.sun.xyz)) * 1.1 + amb(i.wp, n, vol(i.wp).g, 0.) + lampE(i.wp, n, .2));
+  return fin(fog(mix(c, i.op * 3., i.sd), i.wp, 0.));
+}
 `;
 
 // ---------------------------------------------------------------- water surface seen from below
@@ -685,9 +764,9 @@ const W_RAYS = S_G + W_FS + /*wgsl*/`
     let s = g.sm * vec4f(p, 1.);
     let vis = textureSampleCompareLevel(tSh, sS, vec2f(s.x * .5 + .5, .5 - s.y * .5), s.z - .0006);
     let q = p.xz - sx.xz * (p.y / sx.y);
-    let pat = select(.16, .5 * ss(.1, .8, textureSampleLevel(tW, sR, q / 150., 1.).r), SC == 0);
+    let pat = select(select(.16, .012 + .2 * (1. - textureSampleLevel(tV, sC, (p - vec3f(${OX}., ${OY}., ${OZ}.)) / vec3f(${NX * VS}., ${NY * VS}., ${NZ * VS}.), 0.).g), SC == 3), .5 * ss(.1, .8, textureSampleLevel(tW, sR, q / 150., 1.).r), SC == 0);
     let o = textureSampleLevel(tV, sC, (p - vec3f(${OX}., ${OY}., ${OZ}.)) / vec3f(${NX * VS}., ${NY * VS}., ${NZ * VS}.), 0.);
-    gl += exp(-sgz * t) * o.b * o.r;
+    gl += exp(-sgz * t) * o.b * o.r * select(1., pwr(p) * .16, SC == 3);
     acc += exp(-sgz * t) * vis * pat * 6.;
   }
   let mu = max(dot(rd, sx), 0.);

@@ -52,7 +52,7 @@ const qFromY = (nx, ny, nz) => {
 
 // world grid
 // the gill setting trades width for height; the other two use the original grid
-const [NX, NY, NZ, OX, OY, OZ] = SC === 1 ? [256, 192, 512, -96, -72, -192] : [512, 80, 512, -192, -56, -192], VS = 0.75;
+const [NX, NY, NZ, OX, OY, OZ] = SC === 3 ? [256, 96, 256, -192, -50, -192] : SC === 1 ? [256, 192, 512, -96, -72, -192] : [512, 80, 512, -192, -56, -192], VS = SC === 3 ? 1.5 : 0.75;
 const CELLS = 16, CELLW = 24; // culling grid over XZ
 
 // ---------------------------------------------------------------- naive surface nets

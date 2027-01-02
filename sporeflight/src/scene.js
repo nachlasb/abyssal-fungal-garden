@@ -10,6 +10,8 @@ const SET = [
     start: [-8, 4, 44, -0.05, -0.08], speed: [9, 28], coc: 0.005, lamp: 0.55, lim: [-62, 62, 150] },
   { um: 1000, name: 'The Foxfire Log', sub: 'Inside a fallen oak, eastern North America, moonlit night', sun: [0.2, 1, -0.3], expo: 1.15, rays: .5,
     start: [-3, -24.5, 46, -0.14, -0.09], speed: [10, 32], coc: 0.0032, lamp: 7, lim: [-50, -2, 150] },
+  { um: 1.1e6, name: 'Dome Station', sub: 'Late afternoon', sun: [-0.55, 0.5, 0.62], expo: 0.66, rays: 0.16,
+    start: [-62, 9, 118, 0.42, 0.0], speed: [16, 46], coc: 0.0016, lamp: 3, lim: [-46, 108, 165] },
 ][SC];
 
 const SOW = [-40, -34], SLUG = [22, -47, 0.5];
@@ -79,7 +81,7 @@ function makeWorld(D, T) {
   const pickV = () => ((rnd() * T.nv) | 0) * 3;
   const spin = (a = rnd() * TAU) => qAxis(0, 1, 0, a);
   const moss = (x, z) => (SC ? 0 : sstep(0.47, 0.58, fbm(x * 0.028 + 3, 7, z * 0.028, 3)));
-  let gmA = null, sprout = null;
+  let gmA = null, sprout = null, out3 = null;
   // solid organisms, for flying into: f(x, y, z) in mesh space is the depth inside (> 0) or minus the distance outside
   const bodies = [], spots = []; // spots: things to identify: species, x, y, z, radius
   const body = (x, y, z, s, q, r, f) => { const o = { x, y, z, s, q: [-q[0], -q[1], -q[2], q[3]], r: r * s, f }; bodies.push(o); return o; };
@@ -158,6 +160,25 @@ function makeWorld(D, T) {
       const k = pickV(), x = T.wp[k], y = T.wp[k + 1], z = T.wp[k + 2]; if (!wall(k) || (abs(z - 46) < 13 && abs(y - 6) < 12) || taken.some((p) => hypot(p[0] - x, p[1] - y, p[2] - z) < 9)) continue;
       taken.push([x, y, z]); const n = out(k, 0.16); put(KC[taken.length % 3], x - n[0] * 2.5, y - n[1] * 2.5, z - n[2] * 2.5, rr(0.72, 1.15), qMul(qFromY(...n), spin()));
     }
+  } else if (SC === 3) {
+    // ------------------------------------------------------------ 1 unit = 1.1 m
+    const S = makeStation(), Q0 = [0, 0, 0, 1], big_ = { far: 1000 };
+    out3 = S;
+    PODS.forEach((P, i) => {
+      const o = wpos(P, 0, 0, 0), n = max(18, round(P.seg * 0.45));
+      put(kind(S.paint[i], 50, 130, big_), o[0], o[1], o[2], K, Q0, 0); put(kind(S.hull[i], 51, 130, big_), o[0], o[1], o[2], K, Q0, n / 100);
+      const f = S.solid[i]; body(o[0], o[1], o[2], K, Q0, 46, f); // near() measures from here
+    });
+    put(kind(S.bridges, 50, 130, big_), ...ST0, K, Q0, 0);
+    for (const b of S.bodies) { const F_ = b.f, c = b.c, h = b.b, i = b.i; body(...ST0, K, Q0, 90, (x, y, z) => {
+      const X = x - F_.o[0], Y = y - F_.o[1], Z = z - F_.o[2], u = [F_.x, F_.y, F_.z].map((a, j) => a[0] * X + a[1] * Y + a[2] * Z - c[j]), e = u.map((v, j) => abs(v) - h[j]), m_ = max(...e), d = b.ball ? h[0] - hypot(...u) : m_ > 0 ? -hypot(...e.map((v) => max(v, 0))) : -m_;
+      return i ? min(d, max(abs(u[0]) - i[0], abs(u[1] - 0.2) - i[1])) : d; }); }
+    const LC = kind(S.cage, 50, 4, { far: 320 }); for (const l of S.lifts) put(LC, l[0], l[1], l[2], K * 0.8, Q0, rnd(), 1, l[3]);
+    for (const l of S.lights) blob(glow, ...l);
+    for (const s_ of S.spots) spots.push(s_);
+    // boulders, half sunk into the sand
+    const RK = [0, 1, 2].map((v) => kind(icosphere(3, (x, y, z) => { const r = 0.7 + 0.6 * fbm(x * 1.4 + v * 9, y * 1.4, z * 1.4, 4); return [x * r * 1.3, y * r * 0.8, z * r]; }), 53, 16, { far: 1000 }));
+    rseed(9); for (let i = 0; i < 260; i++) { const a = rnd() * TAU, r = 30 + sqrt(rnd()) * 150, x = cos(a) * r, z = sin(a) * r; put(RK[i % 3], x, gy(x, z), z, 0.5 + 9 * pow(rnd(), 5), spin()); }
   } else {
     // ------------------------------------------------------------ 1 unit = 1 mm
     const PA = [0, 1, 2].map((v) => { const m = meshPanellus(v); return [kind(m.cap, 30, 15), kind(m.gills, 31, 15)]; });
@@ -244,12 +265,16 @@ function makeWorld(D, T) {
     }
     const t = Lp; Lp = Ln; Ln = t;
   }
-  const gm = new Uint8Array(512 * 512 * 4);
+  if (out3) for (let z = 0; z < hz; z++) for (let y = 0; y < hy; y++) for (let x = 0; x < hx; x++) { // indoors: no skylight, lamplight only
+    const o = (x + hx * (y + hy * z)) * 4, a = podAt(OX + (x * 2 + 0.5) * VS, OY + (y * 2 + 0.5) * VS, OZ + (z * 2 + 0.5) * VS, 0.35);
+    if (a < 0) volD[o + 2] = 0; else { volD[o] = 255; volD[o + 1] = 18; }
+  }
+  const gm = new Uint8Array(512 * 512 * 4); if (out3) writePalette(gm);
   if (gmA) for (let j = 0; j < 512; j++) for (let i = 0; i < 512; i++) { const v = gmA((i + 0.5) / 512 * 384 - 192, (j + 0.5) / 512 * 384 - 192), o = (i + 512 * j) * 4; for (let k = 0; k < 4; k++) gm[o + k] = v[k] * 255; }
   // drifting motes, and (between the gills) discharged spores falling straight down
   const snow = new Float32Array(9000 * 4); for (let i = 0; i < snow.length; i++) snow[i] = rnd();
   const fall = new Float32Array((SC === 1 ? 420 : 0) * 8); for (let i = 0; i < fall.length; i++) fall[i] = rnd();
-  return { gy: gy(SOW[0], SOW[1]), bodies, spots, agarics, sprout, kinds, big: pack(big), bigF: pack(big, 2, 1.5), small: pack(small), volD, gm, snow, fall };
+  return { gy: gy(SOW[0], SOW[1]), bodies, spots, agarics, sprout, kinds, big: pack(big), bigF: pack(big, 2, 1.5), small: pack(small), volD, gm, snow, fall, st: out3 };
 }
 const fract = (x) => x - floor(x);
 

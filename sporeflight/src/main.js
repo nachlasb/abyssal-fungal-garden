@@ -103,6 +103,7 @@ const pLeaf5 = scenePipe(mLeaf, 'vs', 'fs', [ibLeaf], { strip: true, constants: 
 const pLeafS = scenePipe(mLeaf, 'vs', 'fs', [ibLeaf], { strip: true, constants: { ROWS: 3, FAR: 70 } });
 const pLeafF = scenePipe(mLeaf, 'vs', 'fs', [ibLeaf], { strip: true, constants: { ROWS: 3 } });
 const pGnat = scenePipe(mAnim, 'vsGnat', 'fsGnat', [vbSolid, ibAnim]);
+const pCrew = scenePipe(mAnim, 'vsCrew', 'fsCrew', [vbSolid, ibAnim]), pShut = scenePipe(mAnim, 'vsShut', 'fsCrew', [vbSolid, ibAnim]);
 const pFish = scenePipe(mAnim, 'vsFish', 'fsFish', [vbSolid, ibAnim]);
 const pBack = scenePipe(mSurf, 'vsB', 'fsB', [], { strip: true });
 const ADD = { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } };
@@ -171,7 +172,7 @@ let CG = new Int8Array(64 * CI.length);
     let lo = 127, hi = -127;
     for (let z = 0; z < 4; z++) for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
       const i = CO + bx * 4 + x + NX * (by * 4 + y + NY * (CO + bz * 4 + z)), gz = D[i + NX * NY] - D[i - NX * NY];
-      const gx = D[i + 1] - D[i - 1], g = D[i + NX] - D[i - NX], l = sqrt(gx * gx + g * g + gz * gz) / 1.5;
+      const gx = D[i + 1] - D[i - 1], g = D[i + NX] - D[i - NX], l = sqrt(gx * gx + g * g + gz * gz) / (2 * VS);
       const q = round(clamp(D[i] / max(l, 0.05), -1, 1) * 127);
       CG[n * 64 + x + 4 * y + 16 * z] = q; if (q < lo) lo = q; if (q > hi) hi = q;
     }
@@ -200,12 +201,12 @@ function shipQ(yaw, pit, rol) {
   else if (fy > uz) { const k = 2 * sqrt(1 + fy - rx - uz); sq[3] = (ux - rz) / k; sq[0] = (fx + ry) / k; sq[1] = k / 4; sq[2] = (uy + fz) / k; }
   else { const k = 2 * sqrt(1 + uz - rx - fy); sq[3] = (ry - fx) / k; sq[0] = (ux + rz) / k; sq[1] = (uy + fz) / k; sq[2] = k / 4; }
 }
-await say('Growing the fungi…', 0.8, 2500);
+await say(SC === 3 ? 'Building the station…' : 'Growing the fungi…', 0.8, 2500);
 const Wd = makeWorld(D, T);
 D = T.smp = null;
 await say('Fitting out the ship…', 0.94, 1200);
-const KN = Wd.kinds, SHIP = meshCockpit().map(([m, mat, sd]) => Object.assign(m.build(), { mat, sd })), SPORE = meshSpore().build(), GNAT = meshGnat().build();
-const meshes = [...KN.map((k) => k.mesh), ...SHIP, SPORE, GNAT];
+const KN = Wd.kinds, SHIP = meshCockpit().map(([m, mat, sd]) => Object.assign(m.build(), { mat, sd })), SPORE = meshSpore().build(), GNAT = meshGnat().build(), CREW = SC === 3 ? [meshCrew(), ...Wd.st.shut].map((m) => m.build()) : []; // the station's crew and its two shuttles
+const meshes = [...KN.map((k) => k.mesh), ...SHIP, SPORE, GNAT, ...CREW];
 let nV = 0, nI = 0;
 for (const m of meshes) { m.v0 = nV; m.i0 = nI; nV += m.nv; nI += m.ib.length; }
 const allV = new Uint8Array(nV * 16), allI = new Uint32Array(nI);
@@ -224,6 +225,7 @@ for (const a of Wd.agarics) {
   for (let i = 0; i < 5; i++) gnats.push(a.x + rr(-6, 6), a.y + rr(-14, 9), a.z + rr(-6, 6), rr(5, 18), rnd() * TAU, rr(0.35, 0.8) * (rnd() < 0.5 ? -1 : 1), rr(1.1, 1.5), rnd() * 6);
   for (let i = 0; i < 700 / THIN; i++) dust.push(a.x, a.y, a.z, a.r, rnd(), rnd(), rnd(), rnd());
 }
+const nCrew = CREW.length && Wd.st.crew.length / 8, ibCrew = nCrew && buf(new Float32Array(Wd.st.crew), BU.VERTEX), ibShut = nCrew && buf(new Float32Array([0, 46, -10, 128, 0.6, 0.085, 0.16, 0, 20, 20, -5, 148, 3.4, -0.07, 0.12, 0]), BU.VERTEX);
 const nGnat = gnats.length / 8, nDust = dust.length / 8, ibGnat = nGnat && buf(new Float32Array(gnats), BU.VERTEX), ibDust = nDust && buf(new Float32Array(dust), BU.VERTEX);
 Q.writeTexture({ texture: tVol }, Wd.volD, { bytesPerRow: NX * 2, rowsPerImage: NY / 2 }, [NX / 2, NY / 2, NZ / 2]);
 Q.writeTexture({ texture: tMap }, Wd.gm, { bytesPerRow: 2048 }, [512, 512]);
@@ -315,6 +317,7 @@ if (hasTS) {
 
 // ---------------------------------------------------------------- frame
 let hud = false;
+let al = 0, ar = 0, au = 0, ad = 0; // arrow keys: look
 let kf = 0, kb = 0, kl = 0, kr = 0, ku = 0, kd = 0, ks = 0, mdx = 0, mdy = 0, lkx = 0, lky = 0, l2x = 0, l2y = 0, hN = 0, hMax = 0, hMin = 1e9, hPer = 1e9, hLate = 0, hTot = 0, tId = -1, tN = 0, tx0 = 0, ty0 = 0, tx = 0, ty = 0;
 const TANH = 0.6, NEAR = 0.1, EXPO = SET.expo, RAYS = SET.rays;
 const submitList = [null];
@@ -371,7 +374,8 @@ function render() {
   Q.writeBuffer(vbShip, 0, SHIPI);
   // headlamp, a little ahead and below
   m[60] = cx + fx * 2; m[61] = cy + fy * 2 - 0.5; m[62] = cz + fz * 2; m[63] = SET.lamp * 6;
-  m[64] = SOW[0]; m[65] = SOW[1]; m[66] = GS.grow; m[67] = GS.pulse; m[68] = GS.load[0]; m[69] = GS.load[1]; m[70] = GS.pulse;
+  if (SC === 3) { for (let i = 0; i < 4; i++) m[64 + i] = GS.pw[i + 1]; m[68] = GS.load[0]; m[69] = GS.load[1]; m[70] = GS.pulse; m[71] = GS.pw[5]; }
+  else { m[64] = SOW[0]; m[65] = SOW[1]; m[66] = GS.grow; m[67] = GS.pulse; m[68] = GS.load[0]; m[69] = GS.load[1]; m[70] = GS.pulse; }
   Q.writeBuffer(ubo, 0, UB);
   WT[0] = F[TIME]; Q.writeBuffer(uboW, 0, WT);
 
@@ -393,6 +397,10 @@ function render() {
   for (const k of KN) if (k.n) { r.setVertexBuffer(1, k.vb); drawCells(r, k.start, k.lo, k.hi, k.r, k.mesh, 0, k.near, k.far); }
   r.setVertexBuffer(1, vbShip); for (let i = 0; i < 5; i++) r.drawIndexed(SHIP[i].ib.length, 1, SHIP[i].i0, SHIP[i].v0, i);
   if (GS.sprout > 0) { r.setVertexBuffer(1, vbSprout); for (let i = 0; i < 4; i++) { const k = KN[Wd.sprout[i]].mesh; r.drawIndexed(k.ib.length, 1, k.i0, k.v0, i); } }
+  if (nCrew) {
+    r.setPipeline(pCrew); r.setVertexBuffer(1, ibCrew); r.drawIndexed(CREW[0].ib.length, nCrew, CREW[0].i0, CREW[0].v0, 0);
+    r.setPipeline(pShut); r.setVertexBuffer(1, ibShut); for (let i = 1; i < 3; i++) r.drawIndexed(CREW[i].ib.length, 1, CREW[i].i0, CREW[i].v0, i - 1);
+  }
   if (nGnat) { r.setPipeline(pGnat); r.setVertexBuffer(1, ibGnat); r.drawIndexed(GNAT.ib.length, nGnat, GNAT.i0, GNAT.v0, 0); }
   if (nFall) { r.setPipeline(pFish); r.setVertexBuffer(1, ibFall); r.drawIndexed(SPORE.ib.length, nFall, SPORE.i0, SPORE.v0, 0); }
   // kelp and plants: 9-row blades up close, 5 rows mid-range, a decimated set far away
@@ -500,6 +508,7 @@ function frame(now) {
       jx = jx > 1 ? 1 : jx < -1 ? -1 : jx; jy = jy > 1 ? 1 : jy < -1 ? -1 : jy;
       lkx += jx * 1.5 * dt; lky += jy * dt;
     }
+    lkx += (ar - al) * 1.7 * dt; lky += (ad - au) * 1.2 * dt;
     // mouse look through two cascaded low-pass stages
     const kq = 1 - exp(-dt * 30); lkx += mdx * 0.0022; lky += mdy * 0.0022; mdx = 0; mdy = 0;
     const ax = lkx * kq, ay = lky * kq; lkx -= ax; lky -= ay; l2x += ax; l2y += ay;
@@ -531,6 +540,7 @@ function frame(now) {
 const key = (e, v) => {
   switch (e.code) {
     case 'KeyW': kf = v; break; case 'KeyS': kb = v; break; case 'KeyA': kl = v; break; case 'KeyD': kr = v; break;
+    case 'ArrowLeft': al = v; break; case 'ArrowRight': ar = v; break; case 'ArrowUp': au = v; break; case 'ArrowDown': ad = v; break;
     case 'KeyE': ku = v; break; case 'KeyQ': kd = v; break; case 'ShiftLeft': case 'ShiftRight': ks = v; break;
     default: if (v && !e.repeat) {
       if (e.code === 'KeyH') { hud = !hud; hTot = 0; hPer = 1e9; info.textContent = ''; }
@@ -542,10 +552,10 @@ const key = (e, v) => {
 // behind the menu only the stats and mute keys work
 addEventListener('keydown', (e) => { if (menu && e.code !== 'KeyH' && e.code !== 'KeyM') return; sound(); key(e, 1); });
 addEventListener('keyup', (e) => key(e, 0));
-const release = () => { kf = kb = kl = kr = ku = kd = ks = 0; tId = -1; tN = 0; };
+const release = () => { al = ar = au = ad = kf = kb = kl = kr = ku = kd = ks = 0; tId = -1; tN = 0; };
 const capture = () => { sound(); const p = canvas.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => canvas.requestPointerLock()).catch(() => 0); };
 canvas.addEventListener('click', capture);
-addEventListener('mousemove', (e) => { if (document.pointerLockElement === canvas) { mdx += e.movementX; mdy += e.movementY; } });
+addEventListener('mousemove', (e) => { if (document.pointerLockElement === canvas) { mdx += e.movementX; mdy += e.movementY; } else if (!menu && e.buttons) { mdx -= e.movementX * 1.6; mdy -= e.movementY * 1.6; } });
 addEventListener('blur', release);
 const touch = (e) => {
   e.preventDefault(); sound(); tN = e.touches.length;
